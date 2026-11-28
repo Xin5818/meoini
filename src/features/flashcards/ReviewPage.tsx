@@ -385,8 +385,8 @@ export function ReviewPage() {
           <div className="mt-6 space-y-3 border-t border-border pt-4">
             
             {current.cardType === "custom" ? <section className="space-y-3" onClick={(event) => event.stopPropagation()}>
-              <p className="whitespace-pre-wrap text-base leading-relaxed text-text">{getFlashcardBack(current)}</p>
-              {current.notes && <div className="rounded-lg bg-surface-hover p-3"><h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-muted">{t("备注")}</h3><p className="whitespace-pre-wrap text-sm leading-relaxed text-text">{current.notes}</p></div>}
+              <p className="whitespace-pre-wrap text-base leading-relaxed text-text"><ScriptSizedText text={getFlashcardBack(current)} /></p>
+              {current.notes && <div className="rounded-lg bg-surface-hover p-3"><h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-muted">{t("备注")}</h3><p className="whitespace-pre-wrap text-sm leading-relaxed text-text"><ScriptSizedText text={current.notes} /></p></div>}
               {current.audioUrl && <audio controls preload="none" src={current.audioUrl} className="w-full">{t("浏览器不支持音频播放")}</audio>}
               {current.imageUrl && <img src={current.imageUrl} alt={t("闪卡图片")} className="max-h-72 max-w-full rounded-lg object-contain" />}
             </section> : <>
@@ -397,7 +397,7 @@ export function ReviewPage() {
                 <ol className="mt-1 list-decimal space-y-2 pl-5 text-base text-text">
                   {visibleMeanings.map((meaning, index) => (
                     <li key={`review-meaning-${index}`}>
-                      <span>{meaning.text}</span>
+                      <span><ScriptSizedText text={meaning.text} /></span>
                       {meaning.grammaticalForm && <span className="ml-1 text-xs text-text-muted">（{t(meaning.grammaticalForm)}）</span>}
                     </li>
                   ))}
@@ -437,7 +437,7 @@ export function ReviewPage() {
                       {visibleSentences.map((example, index) => (
                         <li key={`review-sentence-${index}`}>
                           <p className="text-lg font-medium leading-normal text-text lg:text-xl">&ldquo;{example.text}&rdquo;</p>
-                          {example.translation && <p className="mt-1 text-base text-text-muted">{t("英文翻译：")} {example.translation}</p>}
+                          {example.translation && <p className="mt-1 text-base text-text-muted"><ScriptSizedText text={example.translation} /></p>}
                           {example.formOf && <p className="mt-1 text-xs text-text-muted">{t("词形关系：")} {example.formOf} {t("是")} {current.word} {t("的")} {t(example.grammaticalForm ?? "词形变化")}</p>}
                         </li>
                       ))}
@@ -454,7 +454,7 @@ export function ReviewPage() {
                       {visibleCollocations.map((example, index) => (
                         <li key={`review-collocation-${index}`}>
                           <p className="text-lg font-medium leading-normal text-text lg:text-xl">{example.text}</p>
-                          {example.translation && <p className="mt-1 text-base text-text-muted">{t("英文释义：")} {example.translation}</p>}
+                          {example.translation && <p className="mt-1 text-base text-text-muted">{t("英文释义：")} <ScriptSizedText text={example.translation} /></p>}
                           {example.formOf && <p className="mt-1 text-xs text-text-muted">{t("词形关系：")} {example.formOf} {t("是")} {current.word} {t("的")} {t(example.grammaticalForm ?? "词形变化")}</p>}
                         </li>
                       ))}
@@ -487,6 +487,14 @@ export function ReviewPage() {
         </div>
       )}
     </div>
+  );
+}
+
+function ScriptSizedText({ text }: { text: string }) {
+  return text.split(/(\p{Script=Han}+)/u).map((part, index) =>
+    index % 2 === 1
+      ? <span key={index} style={{ fontSize: "calc(1em - 2px)" }}>{part}</span>
+      : part,
   );
 }
 
