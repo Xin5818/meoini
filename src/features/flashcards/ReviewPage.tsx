@@ -227,9 +227,10 @@ export function ReviewPage() {
       <header className="flex items-center justify-between">
         {/* <h1 className="text-xl font-bold">{sessionMode ? t("复习中") : t("复习计划")}</h1> */}
         {sessionMode && <button type="button" onClick={() => void returnToPlan()} className="text-sm font-medium text-primary-text underline">{t("返回计划")}</button>}
+        {sessionMode && current && <span className="text-sm text-text-muted">{t("剩余 {{count}} 张", { count: queue.length })}</span>}
       </header>
 
-      <section className="rounded-2xl border border-border bg-surface p-4" aria-label={t("复习计划概览")}>
+      {!sessionMode && <section className="rounded-2xl border border-border bg-surface p-4" aria-label={t("复习计划概览")}>
         {/* <h2 className="text-sm font-semibold text-text">{t("复习统计")}</h2> */}
         {/* <p className="mt-1 text-xs text-text-muted">{activeDeck.icon} {activeDeck.id === "default" && activeDeck.name === "默认闪卡库" ? t("默认闪卡库") : activeDeck.name} · {t("本库复习范围")}</p> */}
         <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -296,7 +297,7 @@ export function ReviewPage() {
             </div>
           </div>
         )}
-      </section>
+      </section>}
 
       {planError && <p role="alert" className="text-sm text-error">{t(planError)} <button type="button" onClick={() => void refreshPlan()} className="font-medium underline">{t("重试读取复习计划")}</button></p>}
       {reviewError && <p role="alert" className="text-sm text-error">{t(reviewError)}</p>}
@@ -318,10 +319,10 @@ export function ReviewPage() {
       {sessionMode && !current && sessionMessage && <p role="status" className="text-sm text-text-muted">{t(sessionMessage)}</p>}
 
       {sessionMode && current && (
-        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-6">
-          <div className="mx-auto w-full max-w-2xl space-y-4">
+        <div className="flex flex-col lg:min-h-[calc(100dvh-15rem)]">
+          <div className={`mx-auto w-full max-w-[840px] space-y-4 ${revealed ? "" : "lg:my-auto"}`}>
           <div className={`rounded-lg px-3 py-2 text-sm ${sessionMode === "early" ? "bg-info/10 text-info" : "bg-warning/10 text-warning"}`}>
-            {sessionMode === "early" ? t("提前复习 · 自由练习，不调整间隔计划") : t("今日到期复习 · 评分将更新间隔计划")} · {t("剩余 {{count}} 张", { count: queue.length })}
+            {sessionMode === "early" ? t("提前复习 · 自由练习，不调整间隔计划") : t("今日到期复习 · 评分将更新间隔计划")}
           </div>
 
       <div
@@ -357,7 +358,7 @@ export function ReviewPage() {
             {t(current.cardType === "custom" ? "点击显示背面" : "点击显示释义")}
           </p>
         ) : (
-          <div className="mt-6 max-h-[55vh] space-y-3 overflow-y-auto overscroll-contain border-t border-border pt-4 pr-1">
+          <div className="mt-6 space-y-3 border-t border-border pt-4">
             
             {current.cardType === "custom" ? <section className="space-y-3" onClick={(event) => event.stopPropagation()}>
               <p className="whitespace-pre-wrap text-base leading-relaxed text-text">{getFlashcardBack(current)}</p>
@@ -458,11 +459,8 @@ export function ReviewPage() {
           <RatingButton hotkey="3" label={savingReview ? t("保存中…") : t("记得")} sub={sessionMode === "early" ? t("只记录练习") : t("延长间隔")} disabled={savingReview} onClick={() => void rate("good")} />
         </div>
       )}
+          <SessionShortcuts />
           </div>
-
-          <aside className="hidden lg:sticky lg:top-8 lg:block">
-            <SessionSidePanel mode={sessionMode} remaining={queue.length} />
-          </aside>
         </div>
       )}
     </div>
@@ -536,19 +534,11 @@ function RatingButton({
   );
 }
 
-/** 复习会话的桌面端侧栏：展示本次进度与键盘快捷键。 */
-function SessionSidePanel({ mode, remaining }: { mode: ReviewMode; remaining: number }) {
+function SessionShortcuts() {
   const { t } = useI18n();
   return (
-    <div className="space-y-4">
-      <section className="rounded-2xl border border-border bg-surface p-4">
-        <h2 className="text-sm font-semibold text-text">{t("本次学习进度")}</h2>
-        <p className="mt-2 text-3xl font-bold tabular-nums text-text">{remaining}</p>
-        <p className="text-xs text-text-muted">{t("剩余卡片")}</p>
-        <p className="mt-3 text-xs text-text-muted">{mode === "early" ? t("提前复习 · 自由练习，不调整间隔计划") : t("今日到期复习 · 评分将更新间隔计划")}</p>
-      </section>
-      <section className="rounded-2xl border border-border bg-surface p-4">
-        <h2 className="text-sm font-semibold text-text">{t("键盘快捷键")}</h2>
+    <details className="hidden rounded-2xl border border-border bg-surface p-4 lg:block">
+        <summary className="cursor-pointer text-sm font-semibold text-text">{t("键盘快捷键")}</summary>
         <dl className="mt-2 space-y-2 text-xs text-text-muted">
           <div className="flex items-center justify-between gap-2">
             <dt>{t("翻转卡片")}</dt>
@@ -564,8 +554,7 @@ function SessionSidePanel({ mode, remaining }: { mode: ReviewMode; remaining: nu
           </div>
         </dl>
         <p className="mt-2 text-[11px] text-text-muted/70">{t("评分前需先翻转卡片。")}</p>
-      </section>
-    </div>
+    </details>
   );
 }
 
