@@ -504,10 +504,12 @@ export function ReviewPage() {
       </div>
 
       {revealed && (
-        <div className="grid grid-cols-3 gap-2 lg:absolute lg:top-0 lg:left-full lg:ml-3 lg:mt-0 lg:flex lg:flex-col">
+        <div className="lg:absolute lg:inset-y-0 lg:left-full lg:ml-3 lg:mt-0 lg:[container-type:size] lg:w-11">
+          <div className="grid grid-cols-3 gap-2 lg:sticky lg:top-[max(0px,calc(50dvh-74px))] lg:mt-[clamp(0px,calc(50cqh-74px),calc(50dvh-74px))] lg:flex lg:flex-col">
           <RatingButton rating="again" label={savingReview ? t("保存中…") : t("不会")} disabled={savingReview} onClick={() => void rate("again")} />
           <RatingButton rating="hard" label={savingReview ? t("保存中…") : t("有点印象")} disabled={savingReview} onClick={() => void rate("hard")} />
           <RatingButton rating="good" label={savingReview ? t("保存中…") : t("记得")} disabled={savingReview} onClick={() => void rate("good")} />
+        </div>
         </div>
       )}
           </div>
