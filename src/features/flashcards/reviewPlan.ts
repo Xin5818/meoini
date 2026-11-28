@@ -28,12 +28,13 @@ export function getReviewPlanStats(cards: Flashcard[], now = Date.now()): Review
   const start = dayStart.getTime();
   const end = nextDay.getTime();
   const eligibleEarly = getEarlyReviewCards(cards, now);
+  const activeCards = cards.filter((card) => card.archivedAt === undefined);
 
   return {
-    dueToday: cards.filter((card) => card.dueAt <= now).length,
+    dueToday: activeCards.filter((card) => card.dueAt <= now).length,
     completedToday: cards.filter((card) => card.lastReviewedAt !== undefined && card.lastReviewedAt >= start && card.lastReviewedAt < end).length,
-    notDue: cards.filter((card) => card.dueAt > now).length,
-    newCards: cards.filter(isUnreviewedNewCard).length,
+    notDue: activeCards.filter((card) => card.dueAt > now).length,
+    newCards: activeCards.filter(isUnreviewedNewCard).length,
     earlyAvailable: eligibleEarly.length,
   };
 }
@@ -54,7 +55,7 @@ export function getEarlyReviewCards(cards: Flashcard[], now = Date.now()): Flash
 
 /** Reports the exact rule used for each saved card to explain early-review selection. */
 export function getEarlyReviewDiagnostics(cards: Flashcard[], now = Date.now()): EarlyReviewDiagnostic[] {
-  return cards.map((card) => {
+  return cards.filter((card) => card.archivedAt === undefined).map((card) => {
     const isNew = isUnreviewedNewCard(card);
     const isFutureDue = card.dueAt > now;
     return {

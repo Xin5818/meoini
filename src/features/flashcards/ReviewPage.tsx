@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, saveFlashcard } from "../../db/database";
+import { setFlashcardArchived, deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, saveFlashcard } from "../../db/database";
 import type { Flashcard, ReviewRating } from "../../types/word";
 import { applyReview, getFlashcardBack, getFlashcardFront } from "./review";
 import { PronunciationPanel } from "../../components/PronunciationPanel";
@@ -170,6 +170,25 @@ export function ReviewPage() {
     }
   }
 
+  async function archiveCurrentCard() {
+    if (!current || savingReview || !window.confirm(t("归档后将停止复习这张卡片，确定归档？"))) return;
+    setSavingReview(true);
+    setReviewError("");
+    try {
+      await setFlashcardArchived(current.id, true);
+      const rest = queue.filter((card) => card.id !== current.id);
+      setQueue(rest);
+      setCurrent(rest[0] ?? null);
+      setRevealed(false);
+      collapseReviewContent();
+      await refreshPlan();
+    } catch {
+      setReviewError("归档操作失败，请重试。");
+    } finally {
+      setSavingReview(false);
+    }
+  }
+
   async function rate(rating: ReviewRating) {
     if (!current || savingReview) return;
     const updated = sessionMode === "early" ? applyEarlyPractice(current) : applyReview(current, rating);
@@ -250,6 +269,14 @@ export function ReviewPage() {
           <button type="button" disabled={savingReview} onClick={() => void deleteCurrentCard()} aria-label={t("删除此卡片")} title={t("删除此卡片")} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-error hover:bg-error/10 disabled:opacity-50">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5" />
+            </svg>
+          </button>
+        )}
+        {sessionMode && current && (
+          <button type="button" disabled={savingReview} onClick={() => void archiveCurrentCard()} aria-label={t("归档")} title={t("归档")} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-primary-text hover:bg-surface-hover disabled:opacity-50">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="4" width="18" height="5" rx="1" />
+              <path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9m-9 4h4" />
             </svg>
           </button>
         )}

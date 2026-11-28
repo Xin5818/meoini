@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   db,
   deleteFlashcard,
+  setFlashcardArchived,
   getFlashcards,
   getFlashcardsByDeck,
   moveFlashcardToDeck,
@@ -83,6 +84,16 @@ export function LibraryPage() {
       await load();
     } catch {
       setActionError("删除闪卡失败或超时，请重试。");
+    }
+  }
+
+  async function restoreCard(id: string) {
+    setActionError("");
+    try {
+      await setFlashcardArchived(id, false);
+      await load();
+    } catch {
+      setActionError("归档操作失败，请重试。");
     }
   }
 
@@ -183,6 +194,14 @@ export function LibraryPage() {
             <div className="flex flex-1 items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="break-words whitespace-pre-wrap font-semibold text-text">{getFlashcardFront(card)}</p>
+                {card.archivedAt !== undefined && (
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                    <span>{t("已归档")}</span>
+                    <button type="button" onClick={() => void restoreCard(card.id)} className="min-h-8 text-primary-text underline">
+                      {t("取消归档")}
+                    </button>
+                  </div>
+                )}
                 <p className={`mt-1 whitespace-pre-wrap text-sm line-clamp-2 break-words ${getFlashcardBack(card) ? "text-text-muted" : "italic text-text-muted/70"}`}>
                   {getFlashcardBack(card) || (card.dictionaryEntry?.forms?.length ? t("词形条目：{{form}} of {{lemma}}", { form: card.dictionaryEntry.forms[0].grammaticalForm, lemma: card.dictionaryEntry.forms[0].lemma }) : t(card.lookupStatus === "not_found" ? "暂未找到释义" : card.lookupStatus === "error" ? "查询失败，待重试" : card.lookupStatus === "querying" ? "释义查询中…" : card.lookupStatus === "pending" ? "待查询" : "待补充释义"))}
                 </p>

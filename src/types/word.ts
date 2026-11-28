@@ -69,6 +69,7 @@ export interface Pronunciation {
 }
 
 export interface Flashcard {
+  archivedAt?: number;
   id: string;
   deckId: string;
   cardType: "dictionary" | "custom";

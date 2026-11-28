@@ -129,12 +129,16 @@ export async function saveFlashcardIfAbsent(card: Flashcard): Promise<{ card: Fl
   });
 }
 
+export async function setFlashcardArchived(id: string, archived: boolean) {
+  await db.flashcards.update(id, { archivedAt: archived ? Date.now() : undefined });
+}
+
 export async function deleteFlashcard(id: string) {
   await db.flashcards.delete(id);
 }
 
 export async function countDueFlashcards(now = Date.now(), deckId?: string) {
-  const due = db.flashcards.where("dueAt").belowOrEqual(now);
+  const due = db.flashcards.where("dueAt").belowOrEqual(now).filter((card) => card.archivedAt === undefined);
   return deckId ? due.filter((card) => card.deckId === deckId).count() : due.count();
 }
 
@@ -142,6 +146,7 @@ export async function getDueFlashcards(now = Date.now(), deckId?: string) {
   const cards = await db.flashcards
     .where("dueAt")
     .belowOrEqual(now)
+    .filter((card) => card.archivedAt === undefined)
     .filter((card) => !deckId || card.deckId === deckId)
     .sortBy("dueAt");
   return repairDictionaryCards(cards);
