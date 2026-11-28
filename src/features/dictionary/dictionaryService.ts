@@ -72,7 +72,41 @@ export async function searchDictionaryExact(
   if (lastError instanceof Error && lastError.message.startsWith("PROVIDER")) {
     throw lastError;
   }
+  if (language === "fi") {
+    return lookupFinnishLemma(word, signal);
+  }
   return [];
+}
+
+async function lookupFinnishLemma(word: string, signal?: AbortSignal): Promise<DictionaryEntry[]> {
+  const baseUrl = import.meta.env?.VITE_MORPHOLOGY_API_URL?.trim();
+  const token = word.normalize("NFC").trim();
+  if (!baseUrl || !/^\p{Script=Latin}+(?:-\p{Script=Latin}+)*$/u.test(token) || token.length > 64) return [];
+
+  const timeout = AbortSignal.timeout(4_000);
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl.replace(/\/$/, "")}/api/finnish/morphology?word=${encodeURIComponent(token)}`, {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+  } catch {
+    throw new Error(signal?.aborted ? "ABORTED" : timeout.aborted ? "TIMEOUT" : "NETWORK");
+  }
+  if (response.status === 429) throw new Error("RATE_LIMIT");
+  if (!response.ok) throw new Error(`PROVIDER_${response.status}`);
+  const result = await response.json() as { lemma?: string };
+  if (typeof result.lemma !== "string" || !result.lemma || result.lemma === token) return [];
+
+  const lemma = result.lemma;
+  const entries = await wiktionary.search(lemma, "fi", signal);
+  return entries.filter((entry) => entry.meanings.length > 0).map((entry) => ({
+    word,
+    language: "fi",
+    meanings: entry.meanings.map((meaning) => ({ ...meaning, formOf: lemma })),
+    forms: [{ word, lemma, grammaticalForm: "Omorfi", sourceUrl: entry.sourceUrl }],
+    source: entry.source,
+    sourceUrl: entry.sourceUrl,
+  }));
 }
 
 /** @deprecated Use searchDictionarySmart from dictionarySearch.ts */

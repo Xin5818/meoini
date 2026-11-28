@@ -31,6 +31,7 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_MORPHOLOGY_API_URL: ${{ vars.VITE_MORPHOLOGY_API_URL }}
         run: npm run build
       - name: Add SPA fallback
         run: cp dist/index.html dist/404.html

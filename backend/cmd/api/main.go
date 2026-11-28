@@ -18,6 +18,8 @@ func main() {
 		fmt.Fprintln(w, `{"status":"ok"}`)
 	})
 
+	http.HandleFunc("/api/finnish/morphology", finnishMorphology)
+
 	log.Printf("Meoini API server running on :%s", port)
 
 	if err := http.ListenAndServe(":"+port, nil); err != nil {

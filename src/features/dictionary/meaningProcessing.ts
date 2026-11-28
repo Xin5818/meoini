@@ -26,7 +26,10 @@ export function cleanDictionaryMeaning(raw: string): string | undefined {
   }
 
   text = text.replace(PARTS_OF_SPEECH, "");
-  if (!text || FORM_DESCRIPTION.test(text)) return undefined;
+  if (!text) return undefined;
+  // Standalone grammar terms are definitions in their own right.
+  const isCaseGloss = /^(?:genitive|partitive)(?: case)?(?:\s*,\s*(?:genitive|partitive)(?: case)?)*[.]?$/i.test(text);
+  if (FORM_DESCRIPTION.test(text) && !isCaseGloss) return undefined;
   return text;
 }
 
