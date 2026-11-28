@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { setFlashcardArchived, deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, saveFlashcard } from "../../db/database";
+import { bringTomorrowCardsForward } from "../../db/database";
 import { DeckUnits, matchesUnit } from "./DeckUnits";
 import type { Flashcard, ReviewRating } from "../../types/word";
 import { applyReview, getFlashcardBack, getFlashcardFront } from "./review";
@@ -21,6 +22,8 @@ export function ReviewPage() {
   const [pausedEarly, setPausedEarly] = useState<{ deckId: string; cardIds: string[] } | null>(null);
   const [unitSelection, setUnitSelection] = useState({ deckId: activeDeckId, scope: "all" });
   const unitScope = unitSelection.deckId === activeDeckId ? unitSelection.scope : "all";
+  const [tomorrowSelection, setTomorrowSelection] = useState<{ deckId: string; scope: string } | null>(null);
+  const bringTomorrowForward = tomorrowSelection?.deckId === activeDeckId && tomorrowSelection.scope === unitScope;
   const [queue, setQueue] = useState<Flashcard[]>([]);
   const [current, setCurrent] = useState<Flashcard | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -81,7 +84,13 @@ export function ReviewPage() {
     setLoading(true);
     setSessionMessage("");
     try {
-      const due = await withTimeout(getDueFlashcards(Date.now(), activeDeckId), 10_000, "REVIEW_LOAD_TIMEOUT");
+      const now = Date.now();
+      if (bringTomorrowForward) {
+        await bringTomorrowCardsForward(activeDeckId, (unitId) => matchesUnit(unitId, unitScope), now);
+        setTomorrowSelection(null);
+        await refreshPlan();
+      }
+      const due = await withTimeout(getDueFlashcards(now, activeDeckId), 10_000, "REVIEW_LOAD_TIMEOUT");
       const scopedDue = due.filter((card) => matchesUnit(card.unitId, unitScope));
       if (scopedDue.length) beginSession(scopedDue, "scheduled", crypto.randomUUID());
       else setSessionMessage("今天没有待复习的单词。");
@@ -335,6 +344,12 @@ export function ReviewPage() {
 
         {!sessionMode && (
           <div className="mt-4 space-y-3">
+            <label className="flex items-center gap-2 text-sm text-text">
+              <input type="checkbox" checked={bringTomorrowForward} disabled={loading} onChange={(event) => setTomorrowSelection(
+                event.target.checked ? { deckId: activeDeckId, scope: unitScope } : null,
+              )} />
+              {t("把明天到期的卡片提前到今天")}
+            </label>
             {pausedEarly?.deckId === activeDeckId && (
               <button type="button" disabled={loading} onClick={() => void resumeEarlyReview()} className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-text disabled:opacity-50">
                 {t("继续提前复习（剩余 {{count}} 张）", { count: pausedEarly.cardIds.length })}
@@ -342,11 +357,11 @@ export function ReviewPage() {
             )}
             <button
               type="button"
-              disabled={loading || planStats.dueToday === 0}
+              disabled={loading || (!bringTomorrowForward && planStats.dueToday === 0)}
               onClick={() => void startScheduledReview()}
               className="w-full rounded-xl bg-primary-text px-4 py-3 text-sm font-semibold text-text-inverse disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {loading ? t("正在加载…") : t("开始今日复习（{{count}}）", { count: planStats.dueToday })}
+              {loading ? t("正在加载…") : bringTomorrowForward ? t("开始今日复习") : t("开始今日复习（{{count}}）", { count: planStats.dueToday })}
             </button>
             <div>
               <button
@@ -400,7 +415,7 @@ export function ReviewPage() {
       {sessionMode && current && (
         <div className="flex flex-col lg:min-h-[calc(100dvh-15rem)] lg:px-16">
           <div className={`relative mx-auto w-full max-w-[840px] space-y-4 ${revealed ? "" : "lg:my-auto"}`}>
-          <div className="flex justify-end gap-2 lg:absolute lg:top-0 lg:left-full lg:ml-3 lg:flex-col">
+          <div className="flex justify-end gap-2 lg:absolute lg:top-0 lg:left-full lg:ml-3 lg:flex-col lg:z-10">
           <button type="button" disabled={savingReview} onClick={() => void deleteCurrentCard()} aria-label={t("删除此卡片")} title={t("删除此卡片")} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-error hover:bg-error/10 disabled:opacity-50">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5" />
@@ -543,8 +558,8 @@ export function ReviewPage() {
       </div>
 
       {revealed && (
-        <div className="lg:absolute lg:inset-y-0 lg:left-full lg:ml-3 lg:mt-0 lg:[container-type:size] lg:w-11">
-          <div className="grid grid-cols-3 gap-2 lg:sticky lg:top-[max(0px,calc(50dvh-74px))] lg:mt-[clamp(0px,calc(50cqh-74px),calc(50dvh-74px))] lg:flex lg:flex-col">
+        <div className="lg:absolute lg:inset-y-0 lg:left-full lg:ml-3 lg:mt-0 lg:[container-type:size] lg:w-11 lg:pointer-events-none">
+          <div className="grid grid-cols-3 gap-2 lg:sticky lg:pointer-events-auto lg:top-[max(0px,calc(50dvh-74px))] lg:mt-[clamp(0px,calc(50cqh-74px),calc(50dvh-74px))] lg:flex lg:flex-col">
           <RatingButton rating="again" label={savingReview ? t("保存中…") : t("不会")} disabled={savingReview} onClick={() => void rate("again")} />
           <RatingButton rating="hard" label={savingReview ? t("保存中…") : t("有点印象")} disabled={savingReview} onClick={() => void rate("hard")} />
           <RatingButton rating="good" label={savingReview ? t("保存中…") : t("记得")} disabled={savingReview} onClick={() => void rate("good")} />

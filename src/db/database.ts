@@ -211,3 +211,18 @@ export async function moveDeckUnit(unit: DeckUnit, direction: number) {
     await table.bulkPut(sorted.map((item, order) => ({ ...item, order })));
   });
 }
+
+export async function bringTomorrowCardsForward(
+  deckId: string,
+  includesUnit: (unitId: string | undefined) => boolean,
+  now = Date.now(),
+): Promise<number> {
+  const tomorrow = new Date(now);
+  tomorrow.setHours(0, 0, 0, 0);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const followingDay = new Date(tomorrow);
+  followingDay.setDate(followingDay.getDate() + 1);
+  return db.flashcards.where("dueAt").between(tomorrow.getTime(), followingDay.getTime(), true, false)
+    .filter((card) => card.deckId === deckId && card.archivedAt === undefined && includesUnit(card.unitId))
+    .modify({ dueAt: now });
+}
