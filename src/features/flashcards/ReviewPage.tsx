@@ -17,6 +17,7 @@ type EarlyLimit = 5 | 10 | 20 | "all";
 export function ReviewPage() {
   const { t } = useI18n();
   const { activeDeckId } = useDecks();
+  const [pausedEarly, setPausedEarly] = useState<{ deckId: string; cardIds: string[] } | null>(null);
   const [queue, setQueue] = useState<Flashcard[]>([]);
   const [current, setCurrent] = useState<Flashcard | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -132,6 +133,7 @@ export function ReviewPage() {
   }
 
   function beginSession(cards: Flashcard[], mode: ReviewMode, nextSessionId: string) {
+    if (mode === "early") setPausedEarly(null);
     setQueue(cards);
     setCurrent(cards[0] ?? null);
     setSessionMode(mode);
@@ -142,7 +144,30 @@ export function ReviewPage() {
     collapseReviewContent();
   }
 
+  async function resumeEarlyReview() {
+    if (pausedEarly?.deckId !== activeDeckId || loading) return;
+    setLoading(true);
+    try {
+      const cards = await withTimeout(getFlashcardsByDeck(activeDeckId), 10_000, "REVIEW_LOAD_TIMEOUT");
+      const available = new Map(cards.filter((card) => card.archivedAt === undefined).map((card) => [card.id, card]));
+      const remaining = pausedEarly.cardIds.flatMap((id) => {
+        const card = available.get(id);
+        return card ? [card] : [];
+      });
+      setPausedEarly(null);
+      if (remaining.length) beginSession(remaining, "early", crypto.randomUUID());
+      else setSessionMessage("目前没有可提前练习的单词。");
+    } catch {
+      setPlanError("加载提前复习单词失败，请重试。");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function returnToPlan() {
+    if (sessionMode === "early" && queue.length) {
+      setPausedEarly({ deckId: activeDeckId, cardIds: queue.map((card) => card.id) });
+    }
     setSessionMode(null);
     setSessionId(null);
     setQueue([]);
@@ -267,21 +292,6 @@ export function ReviewPage() {
       <header className="flex items-center justify-between">
         {/* <h1 className="text-xl font-bold">{sessionMode ? t("复习中") : t("复习计划")}</h1> */}
         {sessionMode && <button type="button" disabled={savingReview} onClick={() => void returnToPlan()} className="text-sm font-medium text-primary-text underline">{t("返回计划")}</button>}
-        {sessionMode && current && (
-          <button type="button" disabled={savingReview} onClick={() => void deleteCurrentCard()} aria-label={t("删除此卡片")} title={t("删除此卡片")} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-error hover:bg-error/10 disabled:opacity-50">
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5" />
-            </svg>
-          </button>
-        )}
-        {sessionMode && current && (
-          <button type="button" disabled={savingReview} onClick={() => void archiveCurrentCard()} aria-label={t("归档")} title={t("归档")} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-primary-text hover:bg-surface-hover disabled:opacity-50">
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="4" width="18" height="5" rx="1" />
-              <path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9m-9 4h4" />
-            </svg>
-          </button>
-        )}
         {sessionMode && current && <span className="text-sm text-text-muted">{t("剩余 {{count}} 张", { count: queue.length })}</span>}
       </header>
 
@@ -316,6 +326,11 @@ export function ReviewPage() {
 
         {!sessionMode && (
           <div className="mt-4 space-y-3">
+            {pausedEarly?.deckId === activeDeckId && (
+              <button type="button" disabled={loading} onClick={() => void resumeEarlyReview()} className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-text disabled:opacity-50">
+                {t("继续提前复习（剩余 {{count}} 张）", { count: pausedEarly.cardIds.length })}
+              </button>
+            )}
             <button
               type="button"
               disabled={loading || planStats.dueToday === 0}
@@ -376,6 +391,19 @@ export function ReviewPage() {
       {sessionMode && current && (
         <div className="flex flex-col lg:min-h-[calc(100dvh-15rem)] lg:px-16">
           <div className={`relative mx-auto w-full max-w-[840px] space-y-4 ${revealed ? "" : "lg:my-auto"}`}>
+          <div className="flex justify-end gap-2 lg:absolute lg:top-0 lg:left-full lg:ml-3 lg:flex-col">
+          <button type="button" disabled={savingReview} onClick={() => void deleteCurrentCard()} aria-label={t("删除此卡片")} title={t("删除此卡片")} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-error hover:bg-error/10 disabled:opacity-50">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5" />
+            </svg>
+          </button>
+          <button type="button" disabled={savingReview} onClick={() => void archiveCurrentCard()} aria-label={t("归档")} title={t("归档")} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-primary-text hover:bg-surface-hover disabled:opacity-50">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="4" width="18" height="5" rx="1" />
+              <path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9m-9 4h4" />
+            </svg>
+          </button>
+          </div>
 
       <div
         className="min-h-[280px] rounded-2xl border border-border bg-surface p-6 shadow-sm"

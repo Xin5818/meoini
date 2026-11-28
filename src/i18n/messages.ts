@@ -245,6 +245,7 @@ export const englishMessages: Record<string, string> = Object.fromEntries([
   ["确定删除这张闪卡？","Delete this flashcard?"],
   ["删除此卡片","Delete this card"],
   ["归档","Archive"],
+  ["继续提前复习（剩余 {{count}} 张）","Resume early review ({{count}} left)"],
   ["已归档","Archived"],
   ["取消归档","Unarchive"],
   ["归档后将停止复习这张卡片，确定归档？","Archive this card and remove it from future reviews?"],
