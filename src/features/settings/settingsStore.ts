@@ -8,7 +8,7 @@ export interface AppSettings {
 }
 
 const defaults: AppSettings = {
-  learningLanguage: "en",
+  learningLanguage: "fi",
   theme: "light",
 };
 

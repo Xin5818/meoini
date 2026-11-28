@@ -345,11 +345,8 @@ export function ReviewPage() {
       {sessionMode && !current && sessionMessage && <p role="status" className="text-sm text-text-muted">{t(sessionMessage)}</p>}
 
       {sessionMode && current && (
-        <div className="flex flex-col lg:min-h-[calc(100dvh-15rem)]">
-          <div className={`mx-auto w-full max-w-[840px] space-y-4 ${revealed ? "" : "lg:my-auto"}`}>
-          <div className={`rounded-lg px-3 py-2 text-sm ${sessionMode === "early" ? "bg-info/10 text-info" : "bg-warning/10 text-warning"}`}>
-            {sessionMode === "early" ? t("提前复习 · 自由练习，不调整间隔计划") : t("今日到期复习 · 评分将更新间隔计划")}
-          </div>
+        <div className="flex flex-col lg:min-h-[calc(100dvh-15rem)] lg:px-16">
+          <div className={`relative mx-auto w-full max-w-[840px] space-y-4 ${revealed ? "" : "lg:my-auto"}`}>
 
       <div
         className="min-h-[280px] rounded-2xl border border-border bg-surface p-6 shadow-sm"
@@ -360,7 +357,6 @@ export function ReviewPage() {
           if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) setRevealed(true);
         }}
       >
-        {current.cardType !== "custom" && <p className="text-xs font-medium uppercase tracking-wide text-text-muted">{current.language}</p>}
         <div className="mt-2">
           <p className="whitespace-pre-wrap text-2xl font-bold leading-relaxed text-text">{getFlashcardFront(current)}</p>
         </div>
@@ -479,13 +475,12 @@ export function ReviewPage() {
       </div>
 
       {revealed && (
-        <div className="grid grid-cols-3 gap-2">
-          <RatingButton hotkey="1" label={savingReview ? t("保存中…") : t("不会")} sub={sessionMode === "early" ? t("只记录练习") : t("稍后复习")} disabled={savingReview} onClick={() => void rate("again")} />
-          <RatingButton hotkey="2" label={savingReview ? t("保存中…") : t("有点印象")} sub={sessionMode === "early" ? t("只记录练习") : t("短间隔")} disabled={savingReview} onClick={() => void rate("hard")} />
-          <RatingButton hotkey="3" label={savingReview ? t("保存中…") : t("记得")} sub={sessionMode === "early" ? t("只记录练习") : t("延长间隔")} disabled={savingReview} onClick={() => void rate("good")} />
+        <div className="grid grid-cols-3 gap-2 lg:absolute lg:top-0 lg:left-full lg:ml-3 lg:mt-0 lg:flex lg:flex-col">
+          <RatingButton rating="again" label={savingReview ? t("保存中…") : t("不会")} disabled={savingReview} onClick={() => void rate("again")} />
+          <RatingButton rating="hard" label={savingReview ? t("保存中…") : t("有点印象")} disabled={savingReview} onClick={() => void rate("hard")} />
+          <RatingButton rating="good" label={savingReview ? t("保存中…") : t("记得")} disabled={savingReview} onClick={() => void rate("good")} />
         </div>
       )}
-          <SessionShortcuts />
           </div>
         </div>
       )}
@@ -529,63 +524,30 @@ function PlanStat({ label, value }: { label: string; value: number }) {
   );
 }
 
-function RatingButton({
-  label,
-  sub,
-  disabled,
-  onClick,
-  hotkey,
-}: {
+const ratingPaths: Record<ReviewRating, string> = {
+  again: "M6 6l12 12M18 6 6 18",
+  hard: "M5 12h14",
+  good: "m5 12 4 4L19 6",
+};
+
+function RatingButton({ rating, label, disabled, onClick }: {
+  rating: ReviewRating;
   label: string;
-  sub: string;
   disabled: boolean;
   onClick: () => void;
-  hotkey?: string;
 }) {
   return (
     <button
       type="button"
+      aria-label={label}
+      title={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex min-h-[56px] flex-col items-center justify-center rounded-xl border border-border bg-surface py-3 text-center shadow-sm active:bg-surface-hover disabled:opacity-50"
+      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-surface text-text shadow-sm hover:bg-surface-hover disabled:opacity-50"
     >
-      <span className="block text-sm font-semibold text-text">
-        {label}
-        {hotkey && (
-          <kbd className="ml-1.5 hidden rounded border border-border bg-surface-hover px-1 font-mono text-[10px] text-text-muted lg:inline-block">{hotkey}</kbd>
-        )}
-      </span>
-      <span className="block text-[10px] text-text-muted">{sub}</span>
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d={ratingPaths[rating]} />
+      </svg>
     </button>
-  );
-}
-
-function SessionShortcuts() {
-  const { t } = useI18n();
-  return (
-    <details className="hidden rounded-2xl border border-border bg-surface p-4 lg:block">
-        <summary className="cursor-pointer text-sm font-semibold text-text">{t("键盘快捷键")}</summary>
-        <dl className="mt-2 space-y-2 text-xs text-text-muted">
-          <div className="flex items-center justify-between gap-2">
-            <dt>{t("翻转卡片")}</dt>
-            <dd><Kbd>Space</Kbd></dd>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <dt>{t("评分")}</dt>
-            <dd className="flex gap-1"><Kbd>1</Kbd><Kbd>2</Kbd><Kbd>3</Kbd></dd>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <dt>{t("关闭弹窗")}</dt>
-            <dd><Kbd>Esc</Kbd></dd>
-          </div>
-        </dl>
-        <p className="mt-2 text-[11px] text-text-muted/70">{t("评分前需先翻转卡片。")}</p>
-    </details>
-  );
-}
-
-function Kbd({ children }: { children: string }) {
-  return (
-    <kbd className="rounded border border-border bg-surface-hover px-1.5 py-0.5 font-mono text-[11px] text-text">{children}</kbd>
   );
 }
