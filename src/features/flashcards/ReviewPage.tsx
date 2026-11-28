@@ -358,11 +358,12 @@ export function ReviewPage() {
         }}
       >
         <div className="mt-2">
-          <p className="whitespace-pre-wrap text-2xl font-bold leading-relaxed text-text">{getFlashcardFront(current)}</p>
+          <p className={`whitespace-pre-wrap break-words font-semibold leading-relaxed text-text ${current.cardType === "custom" ? "text-[22px] lg:text-2xl" : "text-3xl lg:text-4xl"}`}>{getFlashcardFront(current)}</p>
         </div>
 
         {revealed && current.language === "fi" && (
           <div className="mt-3" onClick={(event) => event.stopPropagation()}>
+            <div className="lg:[&_span.font-mono]:text-lg [&_div.text-xs]:text-[13px]">
             <PronunciationPanel
               word={current.word}
               language={current.language}
@@ -372,6 +373,7 @@ export function ReviewPage() {
               pronunciations={current.dictionaryEntry?.pronunciations}
               autoPlayOnMount
             />
+            </div>
           </div>
         )}
 
@@ -392,7 +394,7 @@ export function ReviewPage() {
             {meanings.length ? (
               <section aria-label={t("英文释义")}>
                 <h3 className="text-sm font-semibold text-text">{t("英文释义")}</h3>
-                <ol className="mt-1 list-decimal space-y-2 pl-5 text-sm text-text">
+                <ol className="mt-1 list-decimal space-y-2 pl-5 text-base text-text">
                   {visibleMeanings.map((meaning, index) => (
                     <li key={`review-meaning-${index}`}>
                       <span>{meaning.text}</span>
@@ -434,8 +436,8 @@ export function ReviewPage() {
                     <ul className="mt-1 space-y-2">
                       {visibleSentences.map((example, index) => (
                         <li key={`review-sentence-${index}`}>
-                          <p className="text-sm italic text-text">&ldquo;{example.text}&rdquo;</p>
-                          {example.translation && <p className="mt-1 text-sm text-text-muted">{t("英文翻译：")} {example.translation}</p>}
+                          <p className="text-lg font-medium leading-normal text-text lg:text-xl">&ldquo;{example.text}&rdquo;</p>
+                          {example.translation && <p className="mt-1 text-base text-text-muted">{t("英文翻译：")} {example.translation}</p>}
                           {example.formOf && <p className="mt-1 text-xs text-text-muted">{t("词形关系：")} {example.formOf} {t("是")} {current.word} {t("的")} {t(example.grammaticalForm ?? "词形变化")}</p>}
                         </li>
                       ))}
@@ -451,8 +453,8 @@ export function ReviewPage() {
                     <ul className="mt-1 space-y-2">
                       {visibleCollocations.map((example, index) => (
                         <li key={`review-collocation-${index}`}>
-                          <p className="text-sm text-text">{example.text}</p>
-                          {example.translation && <p className="mt-1 text-sm text-text-muted">{t("英文释义：")} {example.translation}</p>}
+                          <p className="text-lg font-medium leading-normal text-text lg:text-xl">{example.text}</p>
+                          {example.translation && <p className="mt-1 text-base text-text-muted">{t("英文释义：")} {example.translation}</p>}
                           {example.formOf && <p className="mt-1 text-xs text-text-muted">{t("词形关系：")} {example.formOf} {t("是")} {current.word} {t("的")} {t(example.grammaticalForm ?? "词形变化")}</p>}
                         </li>
                       ))}
@@ -466,7 +468,7 @@ export function ReviewPage() {
             ) : current.example ? (
               <div className="border-t border-border pt-3">
                 <h3 className="text-sm font-semibold text-text">{t("例句")}</h3>
-                <p className="mt-1 text-sm italic text-text">&ldquo;{current.example}&rdquo;</p>
+                <p className="mt-1 text-lg font-medium leading-normal text-text lg:text-xl">&ldquo;{current.example}&rdquo;</p>
               </div>
             ) : null}
             </>}
