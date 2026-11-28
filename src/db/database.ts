@@ -4,6 +4,13 @@ import type { Deck } from "../types/deck";
 import { createDefaultDeck, DEFAULT_DECK_ID } from "../types/deck.ts";
 import { repairStoredDictionaryMeaning } from "../features/dictionary/meaningProcessing.ts";
 
+export interface DeckUnit {
+  id: string;
+  deckId: string;
+  name: string;
+  order: number;
+}
+
 export class MeoiniDatabase extends Dexie {
   flashcards!: Table<Flashcard, string>;
   decks!: Table<Deck, string>;
@@ -39,6 +46,10 @@ export class MeoiniDatabase extends Dexie {
         if (!(["library", "cards", "book", "brain", "languages", "bookmark", "star", "lightbulb"] as string[]).includes(deck.icon)) deck.icon = "library";
       });
     });
+    this.version(4).stores({
+      units: "id, deckId",
+    });
+
   }
 }
 
@@ -79,13 +90,13 @@ export async function deleteDeck(deckId: string, mode: "delete-cards" | "move-to
   if (deckId === DEFAULT_DECK_ID) throw new Error("DEFAULT_DECK_CANNOT_BE_DELETED");
   await db.transaction("rw", db.decks, db.flashcards, async () => {
     if (mode === "delete-cards") await db.flashcards.where("deckId").equals(deckId).delete();
-    else await db.flashcards.where("deckId").equals(deckId).modify({ deckId: DEFAULT_DECK_ID });
+    else await db.flashcards.where("deckId").equals(deckId).modify({ deckId: DEFAULT_DECK_ID, unitId: undefined });
     await db.decks.delete(deckId);
   });
 }
 
 export async function moveFlashcardToDeck(cardId: string, deckId: string) {
-  await db.flashcards.update(cardId, { deckId });
+  await db.flashcards.update(cardId, { deckId, unitId: undefined });
 }
 
 export async function recoverExpiredDictionaryLookups(
@@ -161,4 +172,42 @@ async function repairDictionaryCards(cards: Flashcard[]): Promise<Flashcard[]> {
 
 function normalizeCardWord(word: string): string {
   return word.normalize("NFC").toLocaleLowerCase();
+}
+
+export async function getDeckUnits(deckId: string): Promise<DeckUnit[]> {
+  return (await db.table<DeckUnit, string>("units").where("deckId").equals(deckId).toArray())
+    .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+}
+
+export async function saveDeckUnit(unit: DeckUnit) {
+  await db.table<DeckUnit, string>("units").put(unit);
+}
+
+export async function deleteDeckUnit(unit: DeckUnit) {
+  const units = db.table<DeckUnit, string>("units");
+  await db.transaction("rw", units, db.flashcards, async () => {
+    await db.flashcards.where("deckId").equals(unit.deckId)
+      .filter((card) => card.unitId === unit.id).modify({ unitId: undefined });
+    await units.delete(unit.id);
+  });
+}
+
+export async function assignDeckUnit(deckId: string, ids: string[], unitId?: string) {
+  const units = db.table<DeckUnit, string>("units");
+  await db.transaction("rw", units, db.flashcards, async () => {
+    if (unitId && (await units.get(unitId))?.deckId !== deckId) throw new Error("INVALID_UNIT");
+    await db.flashcards.where("id").anyOf(ids).filter((card) => card.deckId === deckId).modify({ unitId });
+  });
+}
+
+export async function moveDeckUnit(unit: DeckUnit, direction: number) {
+  const table = db.table<DeckUnit, string>("units");
+  await db.transaction("rw", table, async () => {
+    const sorted = await getDeckUnits(unit.deckId);
+    const index = sorted.findIndex((item) => item.id === unit.id);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= sorted.length) return;
+    [sorted[index], sorted[target]] = [sorted[target], sorted[index]];
+    await table.bulkPut(sorted.map((item, order) => ({ ...item, order })));
+  });
 }

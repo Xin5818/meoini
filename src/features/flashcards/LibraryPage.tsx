@@ -8,6 +8,7 @@ import {
   moveFlashcardToDeck,
   saveFlashcard,
 } from "../../db/database";
+import { DeckUnits, matchesUnit } from "./DeckUnits";
 import type { Flashcard } from "../../types/word";
 import { lookupAndUpdateFlashcard } from "../import-export/txt";
 import { DictionaryLookupProgress } from "../../components/DictionaryLookupProgress";
@@ -22,6 +23,9 @@ import { useEscapeKey } from "../../hooks/useEscapeKey";
 export function LibraryPage() {
   const { t } = useI18n();
   const { decks, activeDeck, activeDeckId, createOrUpdateDeck, removeDeck, refreshDecks } = useDecks();
+  const [unitSelection, setUnitSelection] = useState({ deckId: activeDeckId, scope: "all" });
+  const [selectedCards, setSelectedCards] = useState<string[]>([]);
+  const unitScope = unitSelection.deckId === activeDeckId ? unitSelection.scope : "all";
   const [cards, setCards] = useState<Flashcard[]>([]);
   const [query, setQuery] = useState("");
   const [langFilter, setLangFilter] = useState<string>("all");
@@ -65,6 +69,7 @@ export function LibraryPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return cards.filter((c) => {
+      if (!allDecksView && !matchesUnit(c.unitId, unitScope)) return false;
       if (langFilter !== "all" && c.language !== langFilter) return false;
       if (!q) return true;
       return (
@@ -74,7 +79,7 @@ export function LibraryPage() {
         c.tags.some((t) => t.toLowerCase().includes(q))
       );
     });
-  }, [cards, query, langFilter]);
+  }, [cards, query, langFilter, allDecksView, unitScope]);
 
   async function handleDelete(id: string) {
     if (!confirm(t("确定删除这张闪卡？"))) return;
@@ -151,6 +156,12 @@ export function LibraryPage() {
         <button type="button" onClick={() => setAllDecksView((value) => !value)} className="mt-3 rounded-lg border border-border px-3 py-2 text-sm font-medium">{allDecksView ? t("仅显示当前闪卡库") : t("查看全部闪卡")}</button>
       </section>
 
+      {!allDecksView && <DeckUnits key={activeDeckId} deckId={activeDeckId} scope={unitScope}
+        onChange={(scope) => { setUnitSelection({ deckId: activeDeckId, scope }); setSelectedCards([]); }}
+        selected={filtered.filter((card) => card.deckId === activeDeckId && selectedCards.includes(card.id)).map((card) => card.id)}
+        onAssigned={async () => { setSelectedCards([]); await load(); }}
+      />}
+
       <DictionaryLookupProgress deckId={allDecksView ? undefined : activeDeckId} />
       </div>
 
@@ -194,6 +205,9 @@ export function LibraryPage() {
             <div className="flex flex-1 items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="break-words whitespace-pre-wrap font-semibold text-text">{getFlashcardFront(card)}</p>
+                {!allDecksView && <input type="checkbox" aria-label={t("选择卡片")} checked={selectedCards.includes(card.id)}
+                  onChange={(event) => setSelectedCards((ids) => event.target.checked ? [...ids, card.id] : ids.filter((id) => id !== card.id))}
+                />}
                 {card.archivedAt !== undefined && (
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-text-muted">
                     <span>{t("已归档")}</span>

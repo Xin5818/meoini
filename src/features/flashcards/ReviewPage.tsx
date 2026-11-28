@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { setFlashcardArchived, deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, saveFlashcard } from "../../db/database";
+import { DeckUnits, matchesUnit } from "./DeckUnits";
 import type { Flashcard, ReviewRating } from "../../types/word";
 import { applyReview, getFlashcardBack, getFlashcardFront } from "./review";
 import { ActiveDeckSelector } from "../../components/ActiveDeckSelector";
@@ -18,6 +19,8 @@ export function ReviewPage() {
   const { t } = useI18n();
   const { activeDeckId } = useDecks();
   const [pausedEarly, setPausedEarly] = useState<{ deckId: string; cardIds: string[] } | null>(null);
+  const [unitSelection, setUnitSelection] = useState({ deckId: activeDeckId, scope: "all" });
+  const unitScope = unitSelection.deckId === activeDeckId ? unitSelection.scope : "all";
   const [queue, setQueue] = useState<Flashcard[]>([]);
   const [current, setCurrent] = useState<Flashcard | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -45,8 +48,9 @@ export function ReviewPage() {
     setPlanLoading(true);
     try {
       const cards = await withTimeout(getFlashcardsByDeck(activeDeckId), 10_000, "REVIEW_PLAN_TIMEOUT");
-      setPlanStats(getReviewPlanStats(cards));
-      setEarlyDiagnostics(getEarlyReviewDiagnostics(cards));
+      const scopedCards = cards.filter((card) => matchesUnit(card.unitId, unitScope));
+      setPlanStats(getReviewPlanStats(scopedCards));
+      setEarlyDiagnostics(getEarlyReviewDiagnostics(scopedCards));
       setPlanError("");
     } catch (error) {
       setPlanError(error instanceof Error && error.message === "REVIEW_PLAN_TIMEOUT" ? "读取复习计划超时。" : "读取复习计划失败，请重试。");
@@ -54,7 +58,7 @@ export function ReviewPage() {
       setPlanLoading(false);
       planRefreshInFlight.current = false;
     }
-  }, [activeDeckId]);
+  }, [activeDeckId, unitScope]);
 
   function collapseReviewContent() {
     setShowAllMeanings(false);
@@ -78,7 +82,8 @@ export function ReviewPage() {
     setSessionMessage("");
     try {
       const due = await withTimeout(getDueFlashcards(Date.now(), activeDeckId), 10_000, "REVIEW_LOAD_TIMEOUT");
-      if (due.length) beginSession(due, "scheduled", crypto.randomUUID());
+      const scopedDue = due.filter((card) => matchesUnit(card.unitId, unitScope));
+      if (scopedDue.length) beginSession(scopedDue, "scheduled", crypto.randomUUID());
       else setSessionMessage("今天没有待复习的单词。");
     } catch (error) {
       setPlanError(error instanceof Error && error.message === "REVIEW_LOAD_TIMEOUT" ? "加载今日待复习单词超时，请重试。" : "加载今日待复习单词失败，请重试。");
@@ -91,7 +96,8 @@ export function ReviewPage() {
     setLoading(true);
     setSessionMessage("");
     try {
-      const cards = await withTimeout(getFlashcardsByDeck(activeDeckId), 10_000, "REVIEW_LOAD_TIMEOUT");
+      const deckCards = await withTimeout(getFlashcardsByDeck(activeDeckId), 10_000, "REVIEW_LOAD_TIMEOUT");
+      const cards = deckCards.filter((card) => matchesUnit(card.unitId, unitScope));
       setPlanStats(getReviewPlanStats(cards));
       const diagnostics = getEarlyReviewDiagnostics(cards);
       setEarlyDiagnostics(diagnostics);
@@ -288,7 +294,10 @@ export function ReviewPage() {
 
   return (
     <div className="space-y-6">
-      {!sessionMode && <ActiveDeckSelector />}
+      {!sessionMode && <>
+        <ActiveDeckSelector />
+        <DeckUnits key={activeDeckId} deckId={activeDeckId} scope={unitScope} onChange={(scope) => setUnitSelection({ deckId: activeDeckId, scope })} />
+      </>}
       <header className="flex items-center justify-between">
         {/* <h1 className="text-xl font-bold">{sessionMode ? t("复习中") : t("复习计划")}</h1> */}
         {sessionMode && <button type="button" disabled={savingReview} onClick={() => void returnToPlan()} className="text-sm font-medium text-primary-text underline">{t("返回计划")}</button>}
