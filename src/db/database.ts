@@ -91,8 +91,10 @@ export async function moveFlashcardToDeck(cardId: string, deckId: string) {
 export async function recoverExpiredDictionaryLookups(
   now = Date.now(),
   staleAfterMs = 2 * 60 * 1000,
+  deckId?: string,
 ): Promise<number> {
-  const stale = await db.flashcards
+  const cards = deckId ? db.flashcards.where("deckId").equals(deckId) : db.flashcards.toCollection();
+  const stale = await cards
     .filter((card) => card.lookupStatus === "querying" && (!card.lookupStartedAt || now - card.lookupStartedAt >= staleAfterMs))
     .toArray();
   if (!stale.length) return 0;

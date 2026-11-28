@@ -11,7 +11,7 @@ import { useDecks } from "../features/decks/DeckContext";
 import { DEFAULT_DECK_ID } from "../types/deck";
 import { DeckIcon } from "./DeckIcon";
 
-const LOOKUP_CONCURRENCY = 2;
+const LOOKUP_CONCURRENCY = 4;
 
 interface BatchProgress {
   total: number;

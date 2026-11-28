@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  db,
   deleteFlashcard,
   getFlashcards,
+  getFlashcardsByDeck,
   moveFlashcardToDeck,
   saveFlashcard,
 } from "../../db/database";
@@ -38,9 +40,12 @@ export function LibraryPage() {
     setLoading(true);
     setLoadError("");
     try {
-      const allCards = await withTimeout(getFlashcards(), 10_000, "LIBRARY_LOAD_TIMEOUT");
-      setDeckCounts(Object.fromEntries(decks.map((deck) => [deck.id, allCards.filter((card) => card.deckId === deck.id).length])));
-      setCards(allDecksView ? allCards : allCards.filter((card) => card.deckId === activeDeckId));
+      const [visibleCards, counts] = await withTimeout(Promise.all([
+        allDecksView ? getFlashcards() : getFlashcardsByDeck(activeDeckId),
+        Promise.all(decks.map(async ({ id }) => [id, await db.flashcards.where("deckId").equals(id).count()] as const)),
+      ]), 10_000, "LIBRARY_LOAD_TIMEOUT");
+      setCards(visibleCards);
+      setDeckCounts(Object.fromEntries(counts));
     } catch (error) {
       setLoadError(error instanceof Error && error.message === "LIBRARY_LOAD_TIMEOUT" ? "读取词库超时。" : "读取词库失败。检查本地存储后重试。");
     } finally {

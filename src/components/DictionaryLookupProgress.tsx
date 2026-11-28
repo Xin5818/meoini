@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getFlashcards, recoverExpiredDictionaryLookups } from "../db/database";
+import { getFlashcards, getFlashcardsByDeck, recoverExpiredDictionaryLookups } from "../db/database";
 import { countFallbackFound, getDictionaryLookupPercent, getDictionaryLookupStats, getLookupCardsByStatus } from "../features/dictionary/lookupStats";
 import { lookupAndUpdateFlashcard } from "../features/import-export/txt";
 import type { Flashcard } from "../types/word";
@@ -22,9 +22,8 @@ export function DictionaryLookupProgress({ deckId }: { deckId?: string }) {
     refreshInFlight.current = true;
     setRefreshing(true);
     try {
-      await withTimeout(recoverExpiredDictionaryLookups(), 8_000, "LOOKUP_RECOVERY_TIMEOUT");
-      const allCards = await withTimeout(getFlashcards(), 8_000, "LOOKUP_STATS_TIMEOUT");
-      setCards(deckId ? allCards.filter((card) => card.deckId === deckId) : allCards);
+      await withTimeout(recoverExpiredDictionaryLookups(undefined, undefined, deckId), 8_000, "LOOKUP_RECOVERY_TIMEOUT");
+      setCards(await withTimeout(deckId ? getFlashcardsByDeck(deckId) : getFlashcards(), 8_000, "LOOKUP_STATS_TIMEOUT"));
       setError("");
     } finally {
       refreshInFlight.current = false;
