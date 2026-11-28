@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { setFlashcardArchived, deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, saveFlashcard } from "../../db/database";
 import type { Flashcard, ReviewRating } from "../../types/word";
 import { applyReview, getFlashcardBack, getFlashcardFront } from "./review";
+import { ActiveDeckSelector } from "../../components/ActiveDeckSelector";
 import { PronunciationPanel } from "../../components/PronunciationPanel";
 import { getVisibleReviewItems } from "./reviewDisplay";
 import { applyEarlyPractice, getEarlyReviewCards, getEarlyReviewDiagnostics, getReviewPlanStats, limitEarlyReviewCards, type EarlyReviewDiagnostic, type ReviewPlanStats } from "./reviewPlan";
@@ -262,6 +263,7 @@ export function ReviewPage() {
 
   return (
     <div className="space-y-6">
+      {!sessionMode && <ActiveDeckSelector />}
       <header className="flex items-center justify-between">
         {/* <h1 className="text-xl font-bold">{sessionMode ? t("复习中") : t("复习计划")}</h1> */}
         {sessionMode && <button type="button" disabled={savingReview} onClick={() => void returnToPlan()} className="text-sm font-medium text-primary-text underline">{t("返回计划")}</button>}

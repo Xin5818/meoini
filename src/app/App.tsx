@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BrowserRouter } from "react-router-dom";
+import { BrowserRouter, useMatch } from "react-router-dom";
 import { BottomNav } from "../components/BottomNav";
 import { Sidebar } from "../components/Sidebar";
 import { AppRoutes } from "./routes";
@@ -37,11 +37,16 @@ export default function App() {
       >
         {/* 桌面端主内容居中并限制最大宽度，避免宽屏无限拉伸 */}
         <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-5 sm:px-6 lg:px-8 lg:pb-12 lg:pt-8 2xl:max-w-7xl">
-          <ActiveDeckSelector />
+          <GlobalDeckSelector />
           <AppRoutes />
         </main>
       </div>
       <BottomNav />
     </BrowserRouter>
   );
+}
+
+function GlobalDeckSelector() {
+  const isReviewPage = useMatch("/review");
+  return isReviewPage ? null : <ActiveDeckSelector />;
 }
