@@ -14,7 +14,7 @@ import { useI18n } from "../../i18n/I18nProvider";
 import { useDecks } from "../decks/DeckContext";
 
 type ReviewMode = "scheduled" | "early";
-type EarlyLimit = 5 | 10 | 20 | "all";
+type EarlyLimit = 10 | 20 | "all";
 
 export function ReviewPage() {
   const { t } = useI18n();
@@ -24,6 +24,7 @@ export function ReviewPage() {
   const unitScope = unitSelection.deckId === activeDeckId ? unitSelection.scope : "all";
   const [tomorrowSelection, setTomorrowSelection] = useState<{ deckId: string; scope: string } | null>(null);
   const bringTomorrowForward = tomorrowSelection?.deckId === activeDeckId && tomorrowSelection.scope === unitScope;
+  const [missingWords, setMissingWords] = useState<string[]>([]);
   const [queue, setQueue] = useState<Flashcard[]>([]);
   const [current, setCurrent] = useState<Flashcard | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -53,6 +54,9 @@ export function ReviewPage() {
       const cards = await withTimeout(getFlashcardsByDeck(activeDeckId), 10_000, "REVIEW_PLAN_TIMEOUT");
       const scopedCards = cards.filter((card) => matchesUnit(card.unitId, unitScope));
       setPlanStats(getReviewPlanStats(scopedCards));
+      setMissingWords(scopedCards
+        .filter((card) => card.archivedAt === undefined && card.lookupStatus === "not_found" && !card.meaning.trim())
+        .map((card) => card.word));
       setEarlyDiagnostics(getEarlyReviewDiagnostics(scopedCards));
       setPlanError("");
     } catch (error) {
@@ -164,7 +168,7 @@ export function ReviewPage() {
     setLoading(true);
     try {
       const cards = await withTimeout(getFlashcardsByDeck(activeDeckId), 10_000, "REVIEW_LOAD_TIMEOUT");
-      const available = new Map(cards.filter((card) => card.archivedAt === undefined).map((card) => [card.id, card]));
+      const available = new Map(cards.filter((card) => card.archivedAt === undefined && !(card.lookupStatus === "not_found" && !card.meaning.trim())).map((card) => [card.id, card]));
       const remaining = pausedEarly.cardIds.flatMap((id) => {
         const card = available.get(id);
         return card ? [card] : [];
@@ -344,12 +348,15 @@ export function ReviewPage() {
 
         {!sessionMode && (
           <div className="mt-4 space-y-3">
-            <label className="flex items-center gap-2 text-sm text-text">
-              <input type="checkbox" checked={bringTomorrowForward} disabled={loading} onChange={(event) => setTomorrowSelection(
-                event.target.checked ? { deckId: activeDeckId, scope: unitScope } : null,
-              )} />
-              {t("把明天到期的卡片提前到今天")}
-            </label>
+            {missingWords.length > 0 && (
+              <details className="rounded-lg bg-surface-hover px-3 py-2 text-sm text-text-muted">
+                <summary className="cursor-pointer">{t("查无释义 {{count}} 张 · 查看详情", { count: missingWords.length })}</summary>
+                <ul className="mt-2 max-h-48 list-inside list-disc overflow-y-auto">
+                  {missingWords.map((word, index) => <li key={index}>{word}</li>)}
+                </ul>
+                <Link to="/library" className="mt-2 inline-block text-primary-text underline">{t("词库")}</Link>
+              </details>
+            )}
             {pausedEarly?.deckId === activeDeckId && (
               <button type="button" disabled={loading} onClick={() => void resumeEarlyReview()} className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-text disabled:opacity-50">
                 {t("继续提前复习（剩余 {{count}} 张）", { count: pausedEarly.cardIds.length })}
@@ -374,7 +381,16 @@ export function ReviewPage() {
               </button>
               {showEarlyOptions && (
                 <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {([5, 10, 20, "all"] as const).map((limit) => (
+                  <button
+                    type="button"
+                    aria-pressed={bringTomorrowForward}
+                    disabled={loading}
+                    onClick={() => setTomorrowSelection(bringTomorrowForward ? null : { deckId: activeDeckId, scope: unitScope })}
+                    className={`rounded-lg border px-3 py-2 text-sm disabled:opacity-50 ${bringTomorrowForward ? "border-primary-text bg-primary text-primary-text" : "border-border bg-surface text-text"}`}
+                  >
+                    {t("明天到期")}
+                  </button>
+                  {([10, 20, "all"] as const).map((limit) => (
                     <button
                       key={limit}
                       type="button"

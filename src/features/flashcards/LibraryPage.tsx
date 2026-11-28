@@ -66,6 +66,9 @@ export function LibraryPage() {
     return [...new Set(cards.map((c) => c.language))].sort();
   }, [cards]);
 
+  const archivedCount = cards.reduce((count, card) =>
+    count + Number(card.archivedAt !== undefined && (allDecksView || (card.deckId === activeDeckId && matchesUnit(card.unitId, unitScope)))), 0);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return cards.filter((c) => {
@@ -143,7 +146,7 @@ export function LibraryPage() {
     <div className="space-y-5">
       <header>
         <h1 className="text-xl font-bold">{t("我的词库")}</h1>
-        <p className="text-sm text-text-muted">{allDecksView ? t("全部闪卡视图") : `${activeDeck.icon} ${activeDeck.id === DEFAULT_DECK_ID && activeDeck.name === "默认闪卡库" ? t("默认闪卡库") : activeDeck.name}`} · {t("共 {{count}} 张闪卡", { count: cards.length })}</p>
+        <p className="text-sm text-text-muted">{allDecksView ? t("全部闪卡视图") : `${activeDeck.icon} ${activeDeck.id === DEFAULT_DECK_ID && activeDeck.name === "默认闪卡库" ? t("默认闪卡库") : activeDeck.name}`} · {t("共 {{count}} 张闪卡", { count: cards.length })} · {t("已归档 {{count}} 张", { count: archivedCount })}</p>
       </header>
 
       <button type="button" onClick={() => setShowCustomForm(true)} className="w-full rounded-xl bg-primary-text px-4 py-3 text-sm font-semibold text-text-inverse shadow-sm">＋ {t("添加自定义闪卡")}</button>

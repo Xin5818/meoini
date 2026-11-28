@@ -149,7 +149,7 @@ export async function deleteFlashcard(id: string) {
 }
 
 export async function countDueFlashcards(now = Date.now(), deckId?: string) {
-  const due = db.flashcards.where("dueAt").belowOrEqual(now).filter((card) => card.archivedAt === undefined);
+  const due = db.flashcards.where("dueAt").belowOrEqual(now).filter((card) => card.archivedAt === undefined && !(card.lookupStatus === "not_found" && !card.meaning.trim()));
   return deckId ? due.filter((card) => card.deckId === deckId).count() : due.count();
 }
 
@@ -157,7 +157,7 @@ export async function getDueFlashcards(now = Date.now(), deckId?: string) {
   const cards = await db.flashcards
     .where("dueAt")
     .belowOrEqual(now)
-    .filter((card) => card.archivedAt === undefined)
+    .filter((card) => card.archivedAt === undefined && !(card.lookupStatus === "not_found" && !card.meaning.trim()))
     .filter((card) => !deckId || card.deckId === deckId)
     .sortBy("dueAt");
   return repairDictionaryCards(cards);
@@ -223,6 +223,6 @@ export async function bringTomorrowCardsForward(
   const followingDay = new Date(tomorrow);
   followingDay.setDate(followingDay.getDate() + 1);
   return db.flashcards.where("dueAt").between(tomorrow.getTime(), followingDay.getTime(), true, false)
-    .filter((card) => card.deckId === deckId && card.archivedAt === undefined && includesUnit(card.unitId))
+    .filter((card) => card.deckId === deckId && card.archivedAt === undefined && !(card.lookupStatus === "not_found" && !card.meaning.trim()) && includesUnit(card.unitId))
     .modify({ dueAt: now });
 }
