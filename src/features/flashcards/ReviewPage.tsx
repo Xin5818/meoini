@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { getDueFlashcards, getFlashcardsByDeck, saveFlashcard } from "../../db/database";
+import { deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, saveFlashcard } from "../../db/database";
 import type { Flashcard, ReviewRating } from "../../types/word";
 import { applyReview, getFlashcardBack, getFlashcardFront } from "./review";
 import { PronunciationPanel } from "../../components/PronunciationPanel";
@@ -151,6 +151,25 @@ export function ReviewPage() {
     await refreshPlan();
   }
 
+  async function deleteCurrentCard() {
+    if (!current || savingReview || !window.confirm(t("确定删除这张闪卡？"))) return;
+    setSavingReview(true);
+    setReviewError("");
+    try {
+      await deleteFlashcard(current.id);
+      const rest = queue.filter((card) => card.id !== current.id);
+      setQueue(rest);
+      setCurrent(rest[0] ?? null);
+      setRevealed(false);
+      collapseReviewContent();
+      await refreshPlan();
+    } catch {
+      setReviewError("删除闪卡失败或超时，请重试。");
+    } finally {
+      setSavingReview(false);
+    }
+  }
+
   async function rate(rating: ReviewRating) {
     if (!current || savingReview) return;
     const updated = sessionMode === "early" ? applyEarlyPractice(current) : applyReview(current, rating);
@@ -226,7 +245,14 @@ export function ReviewPage() {
     <div className="space-y-6">
       <header className="flex items-center justify-between">
         {/* <h1 className="text-xl font-bold">{sessionMode ? t("复习中") : t("复习计划")}</h1> */}
-        {sessionMode && <button type="button" onClick={() => void returnToPlan()} className="text-sm font-medium text-primary-text underline">{t("返回计划")}</button>}
+        {sessionMode && <button type="button" disabled={savingReview} onClick={() => void returnToPlan()} className="text-sm font-medium text-primary-text underline">{t("返回计划")}</button>}
+        {sessionMode && current && (
+          <button type="button" disabled={savingReview} onClick={() => void deleteCurrentCard()} aria-label={t("删除此卡片")} title={t("删除此卡片")} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-error hover:bg-error/10 disabled:opacity-50">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5" />
+            </svg>
+          </button>
+        )}
         {sessionMode && current && <span className="text-sm text-text-muted">{t("剩余 {{count}} 张", { count: queue.length })}</span>}
       </header>
 

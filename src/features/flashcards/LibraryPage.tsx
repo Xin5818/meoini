@@ -210,16 +210,24 @@ export function LibraryPage() {
                 <button
                   type="button"
                   onClick={() => setEditing(card)}
-                  className="rounded-lg px-2 py-1 text-xs text-primary-text"
+                  aria-label={t("编辑")}
+                  title={t("编辑")}
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-primary-text hover:bg-surface-hover"
                 >
-                  {t("编辑")}
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m14 5 5 5M4 20l4-1 12-12a2 2 0 0 0-3-3L5 16z" />
+                  </svg>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDelete(card.id)}
-                  className="rounded-lg px-2 py-1 text-xs text-error"
+                  aria-label={t("删除")}
+                  title={t("删除")}
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-error hover:bg-surface-hover"
                 >
-                  {t("删除")}
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5" />
+                  </svg>
                 </button>
               </div>
             </div>

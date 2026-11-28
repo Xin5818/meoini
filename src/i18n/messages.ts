@@ -243,6 +243,7 @@ export const englishMessages: Record<string, string> = Object.fromEntries([
   ["编辑","Edit"],
   ["删除","Delete"],
   ["确定删除这张闪卡？","Delete this flashcard?"],
+  ["删除此卡片","Delete this card"],
   ["编辑闪卡","Edit flashcard"],
   ["例句","Example"],
   ["标签（用 | 分隔）","Tags (separate with |)"],
