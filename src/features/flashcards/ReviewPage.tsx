@@ -304,10 +304,10 @@ export function ReviewPage() {
         <ActiveDeckSelector />
         <DeckUnits key={activeDeckId} deckId={activeDeckId} scope={unitScope} onChange={(scope) => setUnitSelection({ deckId: activeDeckId, scope })} />
       </>}
-      <header className={`flex items-center justify-between ${sessionMode ? "sticky top-0 z-20 rounded-lg bg-surface px-2 py-2 shadow-sm" : ""}`}>
+      <header className={`flex items-center justify-between ${sessionMode ? "sticky top-0 z-20 pointer-events-none gap-3 py-2" : ""}`}>
         {/* <h1 className="text-xl font-bold">{sessionMode ? t("复习中") : t("复习计划")}</h1> */}
-        {sessionMode && <button type="button" disabled={savingReview} onClick={() => void returnToPlan()} className="text-sm font-medium text-primary-text underline">{t("返回计划")}</button>}
-        {sessionMode && current && <span className="text-sm text-text-muted">{t("剩余 {{count}} 张", { count: queue.length })}</span>}
+        {sessionMode && <button type="button" disabled={savingReview} onClick={() => void returnToPlan()} className="pointer-events-auto inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-3 text-sm font-medium text-primary-text underline shadow-sm">{t("返回计划")}</button>}
+        {sessionMode && current && <span className="pointer-events-auto inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-3 text-sm text-text-muted shadow-sm">{t("剩余 {{count}} 张", { count: queue.length })}</span>}
       </header>
 
       {!sessionMode && <section className="rounded-2xl border border-border bg-surface p-4" aria-label={t("复习计划概览")}>
