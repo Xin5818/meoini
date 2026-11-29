@@ -3,6 +3,8 @@ export type InterfaceLanguage = "zh-CN" | "en";
 export const INTERFACE_LANGUAGE_KEY = "meoini.interfaceLanguage";
 
 export const englishMessages: Record<string, string> = Object.fromEntries([
+  ["未导入 {{count}} 个","Not imported: {{count}}"],
+  ["移出导入列表","Remove from import list"],
   ["查词","Search"],
   ["复习","Review"],
   ["词库","Library"],

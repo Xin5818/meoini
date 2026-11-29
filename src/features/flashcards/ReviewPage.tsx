@@ -8,7 +8,7 @@ import { applyReview, getFlashcardBack, getFlashcardFront } from "./review";
 import { ActiveDeckSelector } from "../../components/ActiveDeckSelector";
 import { PronunciationPanel } from "../../components/PronunciationPanel";
 import { getVisibleReviewItems } from "./reviewDisplay";
-import { applyEarlyPractice, getEarlyReviewCards, getEarlyReviewDiagnostics, getReviewPlanStats, limitEarlyReviewCards, type EarlyReviewDiagnostic, type ReviewPlanStats } from "./reviewPlan";
+import { applyEarlyPractice, getEarlyReviewCards, getEarlyReviewDiagnostics, getReviewPlanStats, limitEarlyReviewCards, type ReviewPlanStats } from "./reviewPlan";
 import { withTimeout } from "../../utils/withTimeout";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useDecks } from "../decks/DeckContext";
@@ -24,7 +24,6 @@ export function ReviewPage() {
   const unitScope = unitSelection.deckId === activeDeckId ? unitSelection.scope : "all";
   const [tomorrowSelection, setTomorrowSelection] = useState<{ deckId: string; scope: string } | null>(null);
   const bringTomorrowForward = tomorrowSelection?.deckId === activeDeckId && tomorrowSelection.scope === unitScope;
-  const [missingWords, setMissingWords] = useState<string[]>([]);
   const [queue, setQueue] = useState<Flashcard[]>([]);
   const [current, setCurrent] = useState<Flashcard | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -39,7 +38,6 @@ export function ReviewPage() {
   const [planError, setPlanError] = useState("");
   const [sessionMode, setSessionMode] = useState<ReviewMode | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [earlyDiagnostics, setEarlyDiagnostics] = useState<EarlyReviewDiagnostic[]>([]);
   const [showEarlyOptions, setShowEarlyOptions] = useState(false);
   const [sessionMessage, setSessionMessage] = useState("");
   const [savingReview, setSavingReview] = useState(false);
@@ -54,10 +52,6 @@ export function ReviewPage() {
       const cards = await withTimeout(getFlashcardsByDeck(activeDeckId), 10_000, "REVIEW_PLAN_TIMEOUT");
       const scopedCards = cards.filter((card) => matchesUnit(card.unitId, unitScope));
       setPlanStats(getReviewPlanStats(scopedCards));
-      setMissingWords(scopedCards
-        .filter((card) => card.archivedAt === undefined && card.lookupStatus === "not_found" && !card.meaning.trim())
-        .map((card) => card.word));
-      setEarlyDiagnostics(getEarlyReviewDiagnostics(scopedCards));
       setPlanError("");
     } catch (error) {
       setPlanError(error instanceof Error && error.message === "REVIEW_PLAN_TIMEOUT" ? "读取复习计划超时。" : "读取复习计划失败，请重试。");
@@ -113,7 +107,6 @@ export function ReviewPage() {
       const cards = deckCards.filter((card) => matchesUnit(card.unitId, unitScope));
       setPlanStats(getReviewPlanStats(cards));
       const diagnostics = getEarlyReviewDiagnostics(cards);
-      setEarlyDiagnostics(diagnostics);
       const candidates = getEarlyReviewCards(cards);
       const selected = limitEarlyReviewCards(candidates, limit);
       const nextSessionId = crypto.randomUUID();
@@ -326,37 +319,9 @@ export function ReviewPage() {
           <PlanStat label={t("未到期单词")} value={planStats.notDue} />
           <PlanStat label={t("待首次复习")} value={planStats.newCards} />
         </dl>
-        {!sessionMode && !planLoading && (
-          <details className="mt-3 rounded-lg bg-surface-hover px-3 py-2 text-xs text-text-muted">
-            <summary className="cursor-pointer font-medium">
-              {t("提前复习筛选诊断：候选 {{candidate}} / {{total}} 张", { candidate: earlyDiagnostics.filter((item) => item.eligible).length, total: earlyDiagnostics.length })}
-            </summary>
-            {earlyDiagnostics.length ? (
-              <ul className="mt-2 max-h-48 space-y-2 overflow-y-auto">
-                {earlyDiagnostics.map((item) => (
-                  <li key={item.id} className="border-t border-border pt-2">
-                    <span className="font-medium text-text">{item.word}</span> — {t(item.reason)}
-                    <span className="block text-[11px] text-text-muted">
-                      dueAt {new Date(item.dueAt).toLocaleString()} · repetitions {item.repetitions} · lastReviewMode {item.lastReviewMode ?? t("无")} · lastReviewedAt {item.lastReviewedAt === undefined ? t("无") : new Date(item.lastReviewedAt).toLocaleString()}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="mt-2">{t("IndexedDB 中没有闪卡。")}</p>}
-          </details>
-        )}
 
         {!sessionMode && (
           <div className="mt-4 space-y-3">
-            {missingWords.length > 0 && (
-              <details className="rounded-lg bg-surface-hover px-3 py-2 text-sm text-text-muted">
-                <summary className="cursor-pointer">{t("查无释义 {{count}} 张 · 查看详情", { count: missingWords.length })}</summary>
-                <ul className="mt-2 max-h-48 list-inside list-disc overflow-y-auto">
-                  {missingWords.map((word, index) => <li key={index}>{word}</li>)}
-                </ul>
-                <Link to="/library" className="mt-2 inline-block text-primary-text underline">{t("词库")}</Link>
-              </details>
-            )}
             {pausedEarly?.deckId === activeDeckId && (
               <button type="button" disabled={loading} onClick={() => void resumeEarlyReview()} className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-text disabled:opacity-50">
                 {t("继续提前复习（剩余 {{count}} 张）", { count: pausedEarly.cardIds.length })}
