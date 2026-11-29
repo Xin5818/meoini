@@ -304,7 +304,7 @@ export function ReviewPage() {
         <ActiveDeckSelector />
         <DeckUnits key={activeDeckId} deckId={activeDeckId} scope={unitScope} onChange={(scope) => setUnitSelection({ deckId: activeDeckId, scope })} />
       </>}
-      <header className="flex items-center justify-between">
+      <header className={`flex items-center justify-between ${sessionMode ? "sticky top-0 z-20 rounded-lg bg-surface px-2 py-2 shadow-sm" : ""}`}>
         {/* <h1 className="text-xl font-bold">{sessionMode ? t("复习中") : t("复习计划")}</h1> */}
         {sessionMode && <button type="button" disabled={savingReview} onClick={() => void returnToPlan()} className="text-sm font-medium text-primary-text underline">{t("返回计划")}</button>}
         {sessionMode && current && <span className="text-sm text-text-muted">{t("剩余 {{count}} 张", { count: queue.length })}</span>}
