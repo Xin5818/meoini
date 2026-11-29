@@ -1,3 +1,4 @@
+import { getDeckUnits, saveDeckUnit, type DeckUnit } from "../db/database";
 import { useEffect, useState } from "react";
 import { saveFlashcardIfAbsent } from "../db/database";
 import { createDictionaryFlashcard } from "../features/dictionary/meaningProcessing";
@@ -19,6 +20,7 @@ type NotImported = {
   id: string;
   word: string;
   deckId: string;
+  unitId?: string;
   language: string;
   outcome: "not_found" | "error";
 };
@@ -36,6 +38,21 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
   const { t } = useI18n();
   const { decks, activeDeckId, setActiveDeckId } = useDecks();
   const [targetDeckId, setTargetDeckId] = useState(activeDeckId);
+  const [units, setUnits] = useState<DeckUnit[]>([]);
+  const [unitTarget, setUnitTarget] = useState({ deckId: activeDeckId, unitId: "" });
+  const targetUnitId = unitTarget.deckId === targetDeckId ? unitTarget.unitId : "";
+  const [unitsLoading, setUnitsLoading] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    setUnitsLoading(true);
+    setUnits([]);
+    void getDeckUnits(targetDeckId).then((saved) => {
+      if (!cancelled) setUnits(saved);
+    }).catch(() => { if (!cancelled) setError("单元操作失败，请重试。"); })
+      .finally(() => { if (!cancelled) setUnitsLoading(false); });
+    return () => { cancelled = true; };
+  }, [targetDeckId]);
+
   const [language, setLanguage] = useState(() => loadSettings().learningLanguage);
   const [notImported, setNotImported] = useState<NotImported[]>([]);
   const [error, setError] = useState("");
@@ -84,7 +101,7 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
         setError("没有找到有效单词，请检查 TXT 文件内容或编码。");
         return;
       }
-      await runTxtImport(parsed.words, language, targetDeckId);
+      await runTxtImport(parsed.words, language, targetDeckId, targetUnitId || undefined);
     } catch {
       setError("读取 TXT 文件失败，请尝试使用 UTF-8 编码保存。");
     } finally {
@@ -99,7 +116,7 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
     try {
       if (selectedFile && csvPreview) {
         const text = await selectedFile.text();
-        const count = structuredFormat === "json" ? await importFlashcardsFromJson(text, targetDeckId) : await importFlashcardsFromCsv(text, targetDeckId);
+        const count = structuredFormat === "json" ? await importFlashcardsFromJson(text, targetDeckId, targetUnitId) : await importFlashcardsFromCsv(text, targetDeckId, targetUnitId);
         setStatus(t("成功导入 {{count}} 张闪卡到目标库。", { count }));
         setCsvPreview(null);
         setSelectedFile(null);
@@ -113,17 +130,17 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
     }
   }
 
-  async function lookupAndSave(word: string, language: string, deckId: string) {
+  async function lookupAndSave(word: string, language: string, deckId: string, unitId?: string) {
     const entries = await searchDictionaryExact(word, language);
     for (const entry of entries) {
-      const card = { ...createDictionaryFlashcard(entry), word, deckId };
+      const card = { ...createDictionaryFlashcard(entry), word, deckId, unitId };
       if (!card.meaning.trim()) continue;
       return (await saveFlashcardIfAbsent(card)).inserted ? "found" : "existing";
     }
     return "not_found";
   }
 
-  async function runTxtImport(words: string[], language: string, deckId: string) {
+  async function runTxtImport(words: string[], language: string, deckId: string, unitId?: string) {
     const existing = await getExistingWordKeys(language, deckId);
     const candidates = words.filter((word) => !existing.has(word.normalize("NFC").toLocaleLowerCase()));
     const progress: BatchProgress = { total: candidates.length, pending: candidates.length, querying: 0, found: 0, notFound: 0, failed: 0 };
@@ -141,14 +158,14 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
         setBatchProgress({ ...progress });
         let outcome: "found" | "existing" | "not_found" | "error";
         try {
-          outcome = await lookupAndSave(word, language, deckId);
+          outcome = await lookupAndSave(word, language, deckId, unitId);
         } catch {
           outcome = "error";
         }
         if (outcome === "found") progress.found++;
         else if (outcome === "existing") skipped++;
         else {
-          remaining.push({ id: crypto.randomUUID(), word, deckId, language, outcome });
+          remaining.push({ id: crypto.randomUUID(), word, deckId, unitId, language, outcome });
           if (outcome === "not_found") progress.notFound++;
           else progress.failed++;
         }
@@ -174,7 +191,7 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
     try {
       let outcome: "found" | "existing" | "not_found" | "error";
       try {
-        outcome = await lookupAndSave(word, item.language, item.deckId);
+        outcome = await lookupAndSave(word, item.language, item.deckId, item.unitId);
       } catch {
         outcome = "error";
       }
@@ -189,6 +206,34 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
     }
   }
 
+  async function selectTargetUnit(value: string) {
+    if (value !== "__new_unit__") {
+      setUnitTarget({ deckId: targetDeckId, unitId: value });
+      return;
+    }
+    const name = window.prompt(t("单元名称"))?.trim();
+    if (!name) return;
+    const deckId = targetDeckId;
+    setUnitsLoading(true);
+    setError("");
+    try {
+      const saved = await getDeckUnits(deckId);
+      const unit: DeckUnit = {
+        id: crypto.randomUUID(),
+        deckId,
+        name,
+        order: (saved.at(-1)?.order ?? -1) + 1,
+      };
+      await saveDeckUnit(unit);
+      setUnits(await getDeckUnits(deckId));
+      setUnitTarget({ deckId, unitId: unit.id });
+    } catch {
+      setError("单元操作失败，请重试。");
+    } finally {
+      setUnitsLoading(false);
+    }
+  }
+
   function changeTargetDeck(next: string) {
     setTargetDeckId(next);
     setActiveDeckId(next);
@@ -199,7 +244,17 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
       <h2 className="text-sm font-semibold text-text">{t("导入 CSV / TXT / JSON")}</h2>
       <p className="mt-1 text-xs text-text-muted">{t("CSV 和 JSON 可还原完整闪卡；TXT 支持每行一个单词、Markdown 单列表格、逗号或分号分隔。TXT 导入后会逐个查询词典并保存释义。")}</p>
       <div className="mt-4"><DictionaryLookupProgress deckId={targetDeckId} /></div>
-      <label className="mt-3 block text-sm"><span className="text-text-muted">{t("导入目标闪卡库")}</span><span className="flex items-center gap-2"><DeckIcon name={decks.find((deck) => deck.id === targetDeckId)?.icon ?? "library"} /><select value={targetDeckId} disabled={busy} onChange={(event) => void changeTargetDeck(event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2">{decks.map((deck) => <option key={deck.id} value={deck.id}>{deck.id === DEFAULT_DECK_ID && deck.name === "默认闪卡库" ? t("默认闪卡库") : deck.name}</option>)}</select></span></label>
+      <label className="mt-3 block text-sm"><span className="text-text-muted">{t("导入目标闪卡库")}</span><span className="flex items-center gap-2"><DeckIcon name={decks.find((deck) => deck.id === targetDeckId)?.icon ?? "library"} /><select value={targetDeckId} disabled={busy || unitsLoading} onChange={(event) => void changeTargetDeck(event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2">{decks.map((deck) => <option key={deck.id} value={deck.id}>{deck.id === DEFAULT_DECK_ID && deck.name === "默认闪卡库" ? t("默认闪卡库") : deck.name}</option>)}</select></span></label>
+      <label className="mt-3 block text-sm">
+        <span className="text-text-muted">{t("导入目标单元")}</span>
+        <select value={targetUnitId} disabled={busy || unitsLoading}
+          onChange={(event) => void selectTargetUnit(event.target.value)}
+          className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2">
+          <option value="">{t("未分配")}</option>
+          {units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+          <option value="__new_unit__">＋ {t("添加单元")}</option>
+        </select>
+      </label>
       <label className="mt-3 block text-sm">
         <span className="text-text-muted">{t("目标语言")}</span>
         <select value={language} disabled={busy} onChange={(event) => setLanguage(event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2">

@@ -117,8 +117,8 @@ export function downloadTextFile(filename: string, content: string, mime: string
   URL.revokeObjectURL(url);
 }
 
-export async function importFlashcardsFromCsv(text: string, targetDeckId?: string): Promise<number> {
-  const cards = parseFlashcardsFromCsv(text).map((card) => ({ ...card, deckId: targetDeckId ?? card.deckId ?? DEFAULT_DECK_ID }));
+export async function importFlashcardsFromCsv(text: string, targetDeckId?: string, targetUnitId?: string): Promise<number> {
+  const cards = parseFlashcardsFromCsv(text).map((card) => ({ ...card, deckId: targetDeckId ?? card.deckId ?? DEFAULT_DECK_ID, unitId: targetUnitId === undefined ? undefined : targetUnitId || undefined }));
   for (const card of cards) {
     const existing = await db.flashcards.get(card.id);
     await saveFlashcard(existing && existing.deckId !== card.deckId ? { ...card, id: crypto.randomUUID() } : card);

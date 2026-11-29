@@ -49,10 +49,10 @@ export async function exportFlashcardsToJson(deckId?: string): Promise<string> {
   return JSON.stringify({ version: 1, flashcards: cards }, null, 2);
 }
 
-export async function importFlashcardsFromJson(text: string, targetDeckId?: string): Promise<number> {
+export async function importFlashcardsFromJson(text: string, targetDeckId?: string, targetUnitId?: string): Promise<number> {
   const cards = parseFlashcardsFromJson(text);
   for (const source of cards) {
-    const card = { ...source, deckId: targetDeckId ?? source.deckId ?? DEFAULT_DECK_ID };
+    const card = { ...source, deckId: targetDeckId ?? source.deckId ?? DEFAULT_DECK_ID, unitId: targetUnitId === undefined ? undefined : targetUnitId || undefined };
     const existing = await db.flashcards.get(card.id);
     await saveFlashcard(existing && existing.deckId !== card.deckId ? { ...card, id: crypto.randomUUID() } : card);
   }
