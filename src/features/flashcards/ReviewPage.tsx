@@ -24,6 +24,7 @@ export function ReviewPage() {
   const unitScope = unitSelection.deckId === activeDeckId ? unitSelection.scope : "all";
   const [tomorrowSelection, setTomorrowSelection] = useState<{ deckId: string; scope: string; mode?: "half-day" } | null>(null);
   const bringTomorrowForward = tomorrowSelection?.deckId === activeDeckId && tomorrowSelection.scope === unitScope;
+  const pronunciationRef = useRef<HTMLDivElement>(null);
   const [queue, setQueue] = useState<Flashcard[]>([]);
   const [current, setCurrent] = useState<Flashcard | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -260,9 +261,14 @@ export function ReviewPage() {
         return;
       }
       if (event.key === " " || event.key === "Spacebar" || event.code === "Space") {
-        if (!revealed && !event.repeat) {
-          event.preventDefault();
+        if (target?.closest("button, a, summary, audio, [role='dialog']")) return;
+        event.preventDefault();
+        if (event.repeat || savingReview) return;
+        if (!revealed) {
           setRevealed(true);
+        } else {
+          const button = pronunciationRef.current?.querySelector<HTMLButtonElement>("[data-pronunciation-play]");
+          if (button && button.dataset.speaking !== "true") button.click();
         }
         return;
       }
@@ -388,8 +394,8 @@ export function ReviewPage() {
       {sessionMode && !current && sessionMessage && <p role="status" className="text-sm text-text-muted">{t(sessionMessage)}</p>}
 
       {sessionMode && current && (
-        <div className="flex flex-col lg:min-h-[calc(100dvh-15rem)] lg:px-16">
-          <div className={`relative mx-auto w-full max-w-[840px] space-y-4 ${revealed ? "" : "lg:my-auto"}`}>
+        <div className="flex flex-col [overflow-anchor:none] lg:min-h-[calc(100dvh-15rem)] lg:px-16">
+          <div className="relative mx-auto w-full max-w-[840px] space-y-4 lg:my-auto">
           <div className="flex justify-end gap-2 lg:absolute lg:top-0 lg:left-full lg:ml-3 lg:flex-col lg:z-10">
           <button type="button" disabled={savingReview} onClick={() => void deleteCurrentCard()} aria-label={t("删除此卡片")} title={t("删除此卡片")} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-error hover:bg-error/10 disabled:opacity-50">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -410,7 +416,13 @@ export function ReviewPage() {
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {
-          if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) setRevealed(true);
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (!e.repeat && !savingReview) setRevealed(true);
+          }
+          // Space is handled once by the session listener, including playback.
+          if (e.key === " ") e.preventDefault();
         }}
       >
         <div className="mt-2">
@@ -420,6 +432,7 @@ export function ReviewPage() {
         {revealed && current.language === "fi" && (
           <div className="mt-3" onClick={(event) => event.stopPropagation()}>
             <div className="lg:[&_span.font-mono]:text-lg [&_div.text-xs]:text-[13px]">
+            <div ref={pronunciationRef}>
             <PronunciationPanel
               word={current.word}
               language={current.language}
@@ -429,6 +442,7 @@ export function ReviewPage() {
               pronunciations={current.dictionaryEntry?.pronunciations}
               autoPlayOnMount
             />
+            </div>
             </div>
           </div>
         )}

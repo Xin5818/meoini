@@ -144,6 +144,8 @@ export function PronunciationPanel({
         <button
           type="button"
           onClick={playPronunciation}
+          data-pronunciation-play
+          data-speaking={speaking}
           className="inline-flex items-center justify-center rounded-lg border border-primary-text bg-surface p-2 text-primary-text hover:bg-primary"
           aria-label={t(speaking ? "停止播放发音" : "播放发音")}
           title={t(speaking ? "停止播放发音" : "播放发音")}
