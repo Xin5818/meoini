@@ -24,6 +24,7 @@ export function LibraryPage() {
   const { t } = useI18n();
   const { decks, activeDeck, activeDeckId, setActiveDeckId, createOrUpdateDeck, removeDeck, refreshDecks } = useDecks();
   const [unitSelection, setUnitSelection] = useState({ deckId: activeDeckId, scope: "all" });
+  const [expandedDeckId, setExpandedDeckId] = useState<string | null>(null);
   const [selectedCards, setSelectedCards] = useState<string[]>([]);
   const unitScope = unitSelection.deckId === activeDeckId ? unitSelection.scope : "all";
   const [cards, setCards] = useState<Flashcard[]>([]);
@@ -164,10 +165,13 @@ export function LibraryPage() {
           <button type="button" title={t("创建闪卡库")} aria-label={t("创建闪卡库")} onClick={() => setDeckEditor(newDeck())} className="h-11 w-11 rounded-lg text-xl">+</button>
         </div>
         <ul className="space-y-1">
-          {decks.map((deck) => <li key={deck.id} className="flex items-center gap-1">
+          {decks.map((deck) => <li key={deck.id}>
+          <div className="flex items-center gap-1">
             <button type="button" aria-pressed={!allDecksView && deck.id === activeDeckId}
-              onClick={() => { setActiveDeckId(deck.id); setAllDecksView(false); setSelectedCards([]); }}
+              aria-expanded={!allDecksView && expandedDeckId === deck.id}
+              onClick={() => { setExpandedDeckId(!allDecksView && expandedDeckId === deck.id ? null : deck.id); setActiveDeckId(deck.id); setAllDecksView(false); setUnitSelection({ deckId: deck.id, scope: "all" }); setSelectedCards([]); }}
               className={"flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-sm " + (!allDecksView && deck.id === activeDeckId ? "bg-primary text-primary-text" : "hover:bg-surface-hover")}>
+              <span aria-hidden="true" className="shrink-0 text-xs">{!allDecksView && expandedDeckId === deck.id ? "▾" : "▸"}</span>
               <DeckIcon name={deck.icon} className="h-5 w-5 shrink-0" style={{ color: deckColorVar(deck.color) }} />
               <span className="min-w-0 flex-1 break-words">{deck.id === DEFAULT_DECK_ID && deck.name === "默认闪卡库" ? t("默认闪卡库") : deck.name}</span>
               <span className="text-xs text-text-muted">{deckCounts[deck.id] ?? 0}</span>
@@ -179,14 +183,18 @@ export function LibraryPage() {
                 {deck.id !== DEFAULT_DECK_ID && <button type="button" aria-label={t("删除")} title={t("删除")} onClick={() => setDeckDeleteTarget(deck)} className="h-11 w-11 text-error">×</button>}
               </div>
             </details>
-          </li>)}
-        </ul>
-        <button type="button" onClick={() => { setAllDecksView(true); setSelectedCards([]); }} className="min-h-11 w-full rounded-lg px-2 text-left text-sm">{t("查看全部闪卡")}</button>
-      {!allDecksView && <DeckUnits key={activeDeckId} deckId={activeDeckId} scope={unitScope} counts={unitCounts}
+          </div>
+          <div className="ml-4 border-l border-border pl-2">
+      {!allDecksView && expandedDeckId === deck.id && activeDeckId === deck.id && <DeckUnits tree key={activeDeckId} deckId={activeDeckId} scope={unitScope} counts={unitCounts}
         onChange={(scope) => { setUnitSelection({ deckId: activeDeckId, scope }); setSelectedCards([]); }}
         selected={filtered.filter((card) => card.deckId === activeDeckId && selectedCards.includes(card.id)).map((card) => card.id)}
         onAssigned={async () => { setSelectedCards([]); await load(); }}
       />}
+          </div>
+          </li>)}
+        </ul>
+        <button type="button" onClick={() => { setAllDecksView(true); setSelectedCards([]); }} className="min-h-11 w-full rounded-lg px-2 text-left text-sm">{t("查看全部闪卡")}</button>
+
 
       </aside>
       <section className="min-w-0 space-y-4">

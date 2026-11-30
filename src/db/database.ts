@@ -184,6 +184,18 @@ export async function saveDeckUnit(unit: DeckUnit) {
   await db.table<DeckUnit, string>("units").put(unit);
 }
 
+export async function renameDeckUnits(deckId: string, names: { id: string; name: string }[]) {
+  const table = db.table<DeckUnit, string>("units");
+  if (names.some((unit) => !unit.name.trim())) throw new Error("EMPTY_UNIT_NAME");
+  await db.transaction("rw", table, async () => {
+    for (const unit of names) {
+      const existing = await table.get(unit.id);
+      if (!existing || existing.deckId !== deckId) throw new Error("INVALID_UNIT");
+      await table.update(unit.id, { name: unit.name.trim() });
+    }
+  });
+}
+
 export async function deleteDeckUnit(unit: DeckUnit) {
   const units = db.table<DeckUnit, string>("units");
   await db.transaction("rw", units, db.flashcards, async () => {
