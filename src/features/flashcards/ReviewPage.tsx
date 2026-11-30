@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { setFlashcardArchived, deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, saveFlashcard } from "../../db/database";
-import { bringTomorrowCardsForward } from "../../db/database";
+import { bringTomorrowCardsForward, bringHalfDayCardsForward } from "../../db/database";
 import { DeckUnits, matchesUnit } from "./DeckUnits";
 import type { Flashcard, ReviewRating } from "../../types/word";
 import { applyReview, getFlashcardBack, getFlashcardFront } from "./review";
@@ -22,7 +22,7 @@ export function ReviewPage() {
   const [pausedEarly, setPausedEarly] = useState<{ deckId: string; cardIds: string[] } | null>(null);
   const [unitSelection, setUnitSelection] = useState({ deckId: activeDeckId, scope: "all" });
   const unitScope = unitSelection.deckId === activeDeckId ? unitSelection.scope : "all";
-  const [tomorrowSelection, setTomorrowSelection] = useState<{ deckId: string; scope: string } | null>(null);
+  const [tomorrowSelection, setTomorrowSelection] = useState<{ deckId: string; scope: string; mode?: "half-day" } | null>(null);
   const bringTomorrowForward = tomorrowSelection?.deckId === activeDeckId && tomorrowSelection.scope === unitScope;
   const [queue, setQueue] = useState<Flashcard[]>([]);
   const [current, setCurrent] = useState<Flashcard | null>(null);
@@ -38,7 +38,6 @@ export function ReviewPage() {
   const [planError, setPlanError] = useState("");
   const [sessionMode, setSessionMode] = useState<ReviewMode | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [showEarlyOptions, setShowEarlyOptions] = useState(false);
   const [sessionMessage, setSessionMessage] = useState("");
   const [savingReview, setSavingReview] = useState(false);
   const [reviewError, setReviewError] = useState("");
@@ -84,7 +83,8 @@ export function ReviewPage() {
     try {
       const now = Date.now();
       if (bringTomorrowForward) {
-        await bringTomorrowCardsForward(activeDeckId, (unitId) => matchesUnit(unitId, unitScope), now);
+        const bringForward = tomorrowSelection?.mode === "half-day" ? bringHalfDayCardsForward : bringTomorrowCardsForward;
+        await bringForward(activeDeckId, (unitId) => matchesUnit(unitId, unitScope), now);
         setTomorrowSelection(null);
         await refreshPlan();
       }
@@ -136,7 +136,6 @@ export function ReviewPage() {
         return;
       }
       beginSession(selected, "early", nextSessionId);
-      setShowEarlyOptions(false);
     } catch (error) {
       setPlanError(error instanceof Error && error.message === "REVIEW_LOAD_TIMEOUT" ? "加载提前复习单词超时，请重试。" : "加载提前复习单词失败，请重试。");
     } finally {
@@ -150,7 +149,6 @@ export function ReviewPage() {
     setCurrent(cards[0] ?? null);
     setSessionMode(mode);
     setSessionId(nextSessionId);
-    setShowEarlyOptions(false);
     setSessionMessage("");
     setRevealed(false);
     collapseReviewContent();
@@ -333,27 +331,24 @@ export function ReviewPage() {
               onClick={() => void startScheduledReview()}
               className="w-full rounded-xl bg-primary-text px-4 py-3 text-sm font-semibold text-text-inverse disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {loading ? t("正在加载…") : bringTomorrowForward ? t("开始今日复习") : t("开始今日复习（{{count}}）", { count: planStats.dueToday })}
+              {loading ? t("正在加载…") : bringTomorrowForward ? t("开始复习") : t("开始复习（{{count}}）", { count: planStats.dueToday })}
             </button>
             <div>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => setShowEarlyOptions((open) => !open)}
-                className="w-full rounded-xl border border-primary-text px-4 py-3 text-sm font-semibold text-primary-text disabled:opacity-50"
-              >
-                {showEarlyOptions ? t("收起提前复习") : t("提前复习（可选 {{count}} 个）", { count: planStats.earlyAvailable })}
-              </button>
-              {showEarlyOptions && (
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                   <button
                     type="button"
-                    aria-pressed={bringTomorrowForward}
+                    aria-pressed={bringTomorrowForward && tomorrowSelection?.mode !== "half-day"}
                     disabled={loading}
-                    onClick={() => setTomorrowSelection(bringTomorrowForward ? null : { deckId: activeDeckId, scope: unitScope })}
+                    onClick={() => setTomorrowSelection(bringTomorrowForward && tomorrowSelection?.mode !== "half-day" ? null : { deckId: activeDeckId, scope: unitScope })}
                     className={`rounded-lg border px-3 py-2 text-sm disabled:opacity-50 ${bringTomorrowForward ? "border-primary-text bg-primary text-primary-text" : "border-border bg-surface text-text"}`}
                   >
                     {t("明天到期")}
+                  </button>
+                  <button type="button" disabled={loading}
+                    aria-pressed={bringTomorrowForward && tomorrowSelection?.mode === "half-day"}
+                    onClick={() => setTomorrowSelection(bringTomorrowForward && tomorrowSelection?.mode === "half-day" ? null : { deckId: activeDeckId, scope: unitScope, mode: "half-day" })}
+                    className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text disabled:opacity-50">
+                    {t("提前半天")}
                   </button>
                   {([10, 20, "all"] as const).map((limit) => (
                     <button
@@ -367,7 +362,6 @@ export function ReviewPage() {
                     </button>
                   ))}
                 </div>
-              )}
               <p className="mt-2 text-xs text-text-muted">{t("自由练习优先选择未复习的新单词，再选择未到期卡片；不会改变原定复习计划。")}</p>
             </div>
           </div>

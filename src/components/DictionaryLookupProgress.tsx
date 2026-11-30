@@ -114,7 +114,7 @@ export function DictionaryLookupProgress({ deckId }: { deckId?: string }) {
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-hover" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={t("查询完成 {{percent}}%", { percent })}>
         <div className="h-full rounded-full bg-primary-text transition-all" style={{ width: `${percent}%` }} />
       </div>
-      <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 lg:grid-cols-6">
+      <dl className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 lg:grid-cols-7">
         <Stat label={t("总数")} value={stats.total} />
         <Stat label={t("待查询")} value={stats.pending} />
         <Stat label={t("查询中")} value={stats.querying} />

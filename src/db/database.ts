@@ -227,3 +227,14 @@ export async function bringTomorrowCardsForward(
     .filter((card) => card.deckId === deckId && card.archivedAt === undefined && !(card.lookupStatus === "not_found" && !card.meaning.trim()) && includesUnit(card.unitId))
     .modify({ dueAt: now });
 }
+
+export async function bringHalfDayCardsForward(
+  deckId: string,
+  includesUnit: (unitId: string | undefined) => boolean,
+  now = Date.now(),
+): Promise<number> {
+  return db.flashcards.where("dueAt").between(now, now + 12 * 60 * 60 * 1000, false, true)
+    .filter((card) => card.deckId === deckId && card.archivedAt === undefined
+      && !(card.lookupStatus === "not_found" && !card.meaning.trim()) && includesUnit(card.unitId))
+    .modify({ dueAt: now });
+}

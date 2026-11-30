@@ -3,6 +3,9 @@ export type InterfaceLanguage = "zh-CN" | "en";
 export const INTERFACE_LANGUAGE_KEY = "meoini.interfaceLanguage";
 
 export const englishMessages: Record<string, string> = Object.fromEntries([
+  ["开始复习","Start review"],
+  ["开始复习（{{count}}）","Start review ({{count}})"],
+  ["提前半天","Next 12 hours"],
   ["闪卡","Flashcards"],
   ["学习资源","Learning resources"],
   ["资源名称","Resource title"],
