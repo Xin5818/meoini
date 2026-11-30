@@ -22,7 +22,7 @@ import { useEscapeKey } from "../../hooks/useEscapeKey";
 
 export function LibraryPage() {
   const { t } = useI18n();
-  const { decks, activeDeck, activeDeckId, createOrUpdateDeck, removeDeck, refreshDecks } = useDecks();
+  const { decks, activeDeck, activeDeckId, setActiveDeckId, createOrUpdateDeck, removeDeck, refreshDecks } = useDecks();
   const [unitSelection, setUnitSelection] = useState({ deckId: activeDeckId, scope: "all" });
   const [selectedCards, setSelectedCards] = useState<string[]>([]);
   const unitScope = unitSelection.deckId === activeDeckId ? unitSelection.scope : "all";
@@ -64,6 +64,15 @@ export function LibraryPage() {
 
   const languages = useMemo(() => {
     return [...new Set(cards.map((c) => c.language))].sort();
+  }, [cards]);
+
+  const unitCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: cards.length };
+    for (const card of cards) {
+      const key = card.unitId ?? "unassigned";
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    return counts;
   }, [cards]);
 
   const archivedCount = cards.reduce((count, card) =>
@@ -146,27 +155,49 @@ export function LibraryPage() {
     <div className="space-y-5">
       <header>
         <h1 className="text-xl font-bold">{t("我的词库")}</h1>
-        <p className="text-sm text-text-muted">{allDecksView ? t("全部闪卡视图") : `${activeDeck.icon} ${activeDeck.id === DEFAULT_DECK_ID && activeDeck.name === "默认闪卡库" ? t("默认闪卡库") : activeDeck.name}`} · {t("共 {{count}} 张闪卡", { count: cards.length })} · {t("已归档 {{count}} 张", { count: archivedCount })}</p>
+        <p className="text-sm text-text-muted">{allDecksView ? t("全部闪卡视图") : `${activeDeck.id === DEFAULT_DECK_ID && activeDeck.name === "默认闪卡库" ? t("默认闪卡库") : activeDeck.name}`} · {t("共 {{count}} 张闪卡", { count: cards.length })} · {t("已归档 {{count}} 张", { count: archivedCount })}</p>
       </header>
 
-      <button type="button" onClick={() => setShowCustomForm(true)} className="w-full rounded-xl bg-primary-text px-4 py-3 text-sm font-semibold text-text-inverse shadow-sm">＋ {t("添加自定义闪卡")}</button>
-
-      <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
-      <section className="rounded-2xl border border-border bg-surface p-4">
-        <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">{t("闪卡库管理")}</h2><button type="button" onClick={() => setDeckEditor(newDeck())} className="rounded-lg bg-primary-text px-3 py-2 text-sm font-semibold text-text-inverse">{t("创建闪卡库")}</button></div>
-        <p className="mt-1 text-xs text-text-muted">{t("切换当前闪卡库会同步影响复习范围。")}</p>
-        <ul className="mt-3 space-y-2">{decks.map((deck) => <li key={deck.id} className="flex items-center justify-between gap-2 rounded-lg bg-primary p-3"><div className="flex min-w-0 items-center gap-2"><DeckIcon name={deck.icon} className="h-6 w-6 shrink-0" style={{ color: deckColorVar(deck.color) }} /><div className="min-w-0"><p className="truncate font-medium"><span style={{ color: deckColorVar(deck.color) }}>{deck.id === DEFAULT_DECK_ID && deck.name === "默认闪卡库" ? t("默认闪卡库") : deck.name}</span>{deck.id === activeDeckId && <span className="ml-2 text-xs text-primary-text">{t("当前")}</span>}</p><p className="text-xs text-text-muted">{deck.id === DEFAULT_DECK_ID && deck.description === "默认保存位置" ? t("默认保存位置") : deck.description || t("暂无描述")} · {t("{{count}} 张", { count: deckCounts[deck.id] ?? 0 })}</p></div></div><div className="flex shrink-0 gap-2"><button type="button" onClick={() => setDeckEditor(deck)} className="text-sm text-primary-text underline">{t("编辑")}</button>{deck.id !== DEFAULT_DECK_ID && <button type="button" onClick={() => setDeckDeleteTarget(deck)} className="text-sm text-error underline">{t("删除")}</button>}</div></li>)}</ul>
-        <button type="button" onClick={() => setAllDecksView((value) => !value)} className="mt-3 rounded-lg border border-border px-3 py-2 text-sm font-medium">{allDecksView ? t("仅显示当前闪卡库") : t("查看全部闪卡")}</button>
-      </section>
-
-      {!allDecksView && <DeckUnits key={activeDeckId} deckId={activeDeckId} scope={unitScope}
+      <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start">
+      <aside className="space-y-4 lg:sticky lg:top-6">
+        <div className="flex items-center justify-between"><h2 className="text-sm font-semibold">{t("词库")}</h2>
+          <button type="button" title={t("创建闪卡库")} aria-label={t("创建闪卡库")} onClick={() => setDeckEditor(newDeck())} className="h-11 w-11 rounded-lg text-xl">+</button>
+        </div>
+        <ul className="space-y-1">
+          {decks.map((deck) => <li key={deck.id} className="flex items-center gap-1">
+            <button type="button" aria-pressed={!allDecksView && deck.id === activeDeckId}
+              onClick={() => { setActiveDeckId(deck.id); setAllDecksView(false); setSelectedCards([]); }}
+              className={"flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-sm " + (!allDecksView && deck.id === activeDeckId ? "bg-primary text-primary-text" : "hover:bg-surface-hover")}>
+              <DeckIcon name={deck.icon} className="h-5 w-5 shrink-0" style={{ color: deckColorVar(deck.color) }} />
+              <span className="min-w-0 flex-1 break-words">{deck.id === DEFAULT_DECK_ID && deck.name === "默认闪卡库" ? t("默认闪卡库") : deck.name}</span>
+              <span className="text-xs text-text-muted">{deckCounts[deck.id] ?? 0}</span>
+            </button>
+            <details className="relative">
+              <summary aria-label={t("闪卡库管理")} title={t("闪卡库管理")} className="flex h-11 w-8 cursor-pointer list-none items-center justify-center">⋯</summary>
+              <div className="absolute right-0 z-10 flex rounded-lg border border-border bg-surface p-1">
+                <button type="button" aria-label={t("编辑")} title={t("编辑")} onClick={() => setDeckEditor(deck)} className="h-11 w-11">✎</button>
+                {deck.id !== DEFAULT_DECK_ID && <button type="button" aria-label={t("删除")} title={t("删除")} onClick={() => setDeckDeleteTarget(deck)} className="h-11 w-11 text-error">×</button>}
+              </div>
+            </details>
+          </li>)}
+        </ul>
+        <button type="button" onClick={() => { setAllDecksView(true); setSelectedCards([]); }} className="min-h-11 w-full rounded-lg px-2 text-left text-sm">{t("查看全部闪卡")}</button>
+      {!allDecksView && <DeckUnits key={activeDeckId} deckId={activeDeckId} scope={unitScope} counts={unitCounts}
         onChange={(scope) => { setUnitSelection({ deckId: activeDeckId, scope }); setSelectedCards([]); }}
         selected={filtered.filter((card) => card.deckId === activeDeckId && selectedCards.includes(card.id)).map((card) => card.id)}
         onAssigned={async () => { setSelectedCards([]); await load(); }}
       />}
 
-      <DictionaryLookupProgress deckId={allDecksView ? undefined : activeDeckId} />
-      </div>
+      </aside>
+      <section className="min-w-0 space-y-4">
+        <div className="flex items-center justify-between border-b border-border pb-2">
+          <span className="border-b-2 border-primary-text px-1 py-2 font-semibold">{t("闪卡")}</span>
+          <button type="button" onClick={() => setShowCustomForm(true)} title={t("添加自定义闪卡")} aria-label={t("添加自定义闪卡")} className="h-11 w-11 rounded-lg bg-primary-text text-xl text-text-inverse">+</button>
+        </div>
+        <details className="rounded-lg border border-border bg-surface p-3">
+          <summary className="cursor-pointer text-sm text-text-muted">{t("词典查询进度")}</summary>
+          <div className="mt-3"><DictionaryLookupProgress deckId={allDecksView ? undefined : activeDeckId} /></div>
+        </details>
 
       {actionError && <p role="alert" className="text-sm text-error">{t(actionError)}</p>}
 
@@ -199,7 +230,7 @@ export function LibraryPage() {
           <p>{t(loadError)}</p>
           <button type="button" onClick={() => void load()} className="mt-2 font-semibold underline">{t("重试")}</button>
         </div>
-      ) : <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      ) : <ul className="grid gap-3 xl:grid-cols-2">
         {filtered.map((card) => (
           <li
             key={card.id}
@@ -274,6 +305,9 @@ export function LibraryPage() {
       {!loading && !loadError && filtered.length === 0 && (
         <p className="py-8 text-center text-sm text-text-muted">{t("没有匹配的卡片")}</p>
       )}
+
+      </section>
+      </div>
 
       {editing && (
         <EditModal

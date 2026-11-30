@@ -8,7 +8,6 @@ import { loadSettings } from "../features/settings/settingsStore";
 import { importFlashcardsFromCsv, parseFlashcardsFromCsv } from "../features/import-export/csv";
 import { importFlashcardsFromJson, parseFlashcardsFromJson } from "../features/import-export/json";
 import type { Flashcard } from "../types/word";
-import { DictionaryLookupProgress } from "./DictionaryLookupProgress";
 import { useI18n } from "../i18n/I18nProvider";
 import { useDecks } from "../features/decks/DeckContext";
 import { DEFAULT_DECK_ID } from "../types/deck";
@@ -241,9 +240,6 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
 
   return (
     <section className="rounded-2xl border border-border bg-surface p-4">
-      <h2 className="text-sm font-semibold text-text">{t("导入 CSV / TXT / JSON")}</h2>
-      <p className="mt-1 text-xs text-text-muted">{t("CSV 和 JSON 可还原完整闪卡；TXT 支持每行一个单词、Markdown 单列表格、逗号或分号分隔。TXT 导入后会逐个查询词典并保存释义。")}</p>
-      <div className="mt-4"><DictionaryLookupProgress deckId={targetDeckId} /></div>
       <label className="mt-3 block text-sm"><span className="text-text-muted">{t("导入目标闪卡库")}</span><span className="flex items-center gap-2"><DeckIcon name={decks.find((deck) => deck.id === targetDeckId)?.icon ?? "library"} /><select value={targetDeckId} disabled={busy || unitsLoading} onChange={(event) => void changeTargetDeck(event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2">{decks.map((deck) => <option key={deck.id} value={deck.id}>{deck.id === DEFAULT_DECK_ID && deck.name === "默认闪卡库" ? t("默认闪卡库") : deck.name}</option>)}</select></span></label>
       <label className="mt-3 block text-sm">
         <span className="text-text-muted">{t("导入目标单元")}</span>

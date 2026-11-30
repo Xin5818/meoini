@@ -39,6 +39,11 @@ export function WordCard({ entry, onSaveEntry, saving = false, saved = false }: 
               {languageName}{partOfSpeech.length ? ` · ${partOfSpeech.map((value) => localizePartOfSpeech(value, t)).join(t("、"))}` : ""}
             </span>
           </div>
+          {entry.language === "fi" && entry.meanings.some((meaning) => meaning.partOfSpeech?.toLowerCase() === "verb") && (
+            <a href={"https://www.verbix.com/webverbix/Finnish/" + encodeURIComponent(entry.meanings.find((meaning) => meaning.formOf)?.formOf ?? entry.word)}
+              target="_blank" rel="noopener noreferrer" title={t("Verbix 动词变位")} aria-label={t("Verbix 动词变位")}
+              className="inline-flex min-h-11 items-center text-sm text-primary-text underline">Verbix ↗</a>
+          )}
           <PronunciationPanel
             word={entry.word}
             language={entry.language}

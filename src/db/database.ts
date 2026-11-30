@@ -5,6 +5,7 @@ import { createDefaultDeck, DEFAULT_DECK_ID } from "../types/deck.ts";
 import { repairStoredDictionaryMeaning } from "../features/dictionary/meaningProcessing.ts";
 
 export interface DeckUnit {
+  resources?: { title: string; url: string }[];
   id: string;
   deckId: string;
   name: string;

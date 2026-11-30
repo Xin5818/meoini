@@ -3,6 +3,13 @@ export type InterfaceLanguage = "zh-CN" | "en";
 export const INTERFACE_LANGUAGE_KEY = "meoini.interfaceLanguage";
 
 export const englishMessages: Record<string, string> = Object.fromEntries([
+  ["闪卡","Flashcards"],
+  ["学习资源","Learning resources"],
+  ["资源名称","Resource title"],
+  ["资源链接","Resource URL"],
+  ["添加资源","Add resource"],
+  ["删除此资源链接？","Delete this resource link?"],
+  ["Verbix 动词变位","Verbix verb conjugation"],
   ["导入目标单元","Import destination unit"],
   ["未导入 {{count}} 个","Not imported: {{count}}"],
   ["移出导入列表","Remove from import list"],
