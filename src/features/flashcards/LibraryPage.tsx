@@ -8,6 +8,7 @@ import {
   moveFlashcardToDeck,
   saveFlashcard,
 } from "../../db/database";
+import { ExampleBackfill } from "../../components/ExampleBackfill";
 import { DeckUnits, matchesUnit } from "./DeckUnits";
 import type { Flashcard } from "../../types/word";
 import { lookupAndUpdateFlashcard } from "../import-export/txt";
@@ -209,6 +210,9 @@ export function LibraryPage() {
 
       {actionError && <p role="alert" className="text-sm text-error">{t(actionError)}</p>}
 
+
+      <ExampleBackfill key={(allDecksView ? "all" : activeDeckId) + ":" + unitScope}
+        cards={cards.filter((card) => allDecksView || matchesUnit(card.unitId, unitScope))} onUpdated={load} />
 
       <input
         type="search"

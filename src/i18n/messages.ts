@@ -3,6 +3,20 @@ export type InterfaceLanguage = "zh-CN" | "en";
 export const INTERFACE_LANGUAGE_KEY = "meoini.interfaceLanguage";
 
 export const englishMessages: Record<string, string> = Object.fromEntries([
+  ["补充缺失例句", "Fill missing examples"],
+  ["仅补充缺少例句的芬兰语卡片，保存 Tatoeba 原文与直接英文翻译。", "Fill Finnish cards without examples using Tatoeba sentences and direct English translations."],
+  ["停止查询", "Stop lookup"],
+  ["查看未补充的单词", "View words without added examples"],
+  ["暂无符合条件的例句", "No matching examples found"],
+  ["例句查询超时", "Example lookup timed out"],
+  ["例句服务限流，请稍后重试", "Example service rate limit; retry later"],
+  ["例句网络请求失败", "Example network request failed"],
+  ["例句数据解析失败", "Unable to parse example data"],
+  ["例句服务异常", "Example service error"],
+  ["保存例句失败", "Unable to save examples"],
+  ["读取闪卡失败，请重试。", "Unable to read cards. Please retry."],
+  ["刷新词库失败，请重试。", "Unable to refresh the library. Please retry."],
+  ["例句补充：成功 {{found}} · 无结果 {{empty}} · 失败 {{failed}} · 跳过 {{skipped}} · 待处理 {{pending}}", "Examples: saved {{found}} · no result {{empty}} · failed {{failed}} · skipped {{skipped}} · pending {{pending}}"],
   ["上一张", "Previous card"],
   ["下一张", "Next card"],
   ["TXT：单词、例句、可选翻译用 Tab 分隔；每行一条。", "TXT: separate word, example and optional translation with Tab; one entry per line."],

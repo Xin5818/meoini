@@ -1,5 +1,6 @@
 import Dexie, { type Table } from "dexie";
-import type { Flashcard } from "../types/word";
+import { needsCorpusExamples } from "../features/dictionary/tatoebaExamples.ts";
+import type { CorpusExample, Flashcard } from "../types/word";
 import type { Deck } from "../types/deck";
 import { createDefaultDeck, DEFAULT_DECK_ID } from "../types/deck.ts";
 import { repairStoredDictionaryMeaning } from "../features/dictionary/meaningProcessing.ts";
@@ -249,4 +250,16 @@ export async function bringHalfDayCardsForward(
     .filter((card) => card.deckId === deckId && card.archivedAt === undefined
       && !(card.lookupStatus === "not_found" && !card.meaning.trim()) && includesUnit(card.unitId))
     .modify({ dueAt: now });
+}
+
+
+// Re-read inside a transaction so a concurrent edit or deletion is never overwritten.
+export async function saveCorpusExamplesIfMissing(id: string, examples: CorpusExample[], expectedWord: string) {
+  if (!examples.length) return false;
+  return db.transaction("rw", db.flashcards, async () => {
+    const card = await db.flashcards.get(id);
+    if (!card || card.word !== expectedWord || !needsCorpusExamples(card)) return false;
+    await db.flashcards.update(id, { corpusExamples: examples });
+    return true;
+  });
 }

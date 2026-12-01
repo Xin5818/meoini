@@ -28,6 +28,7 @@ export function parseFlashcardsFromJson(text: string): Flashcard[] {
       meaning: typeof value.meaning === "string" ? value.meaning : "",
       partOfSpeech: value.partOfSpeech,
       example: value.example,
+      corpusExamples: Array.isArray(value.corpusExamples) ? value.corpusExamples.filter((example) => example && example.source === "Tatoeba" && typeof example.text === "string" && typeof example.author === "string" && Number.isSafeInteger(example.sentenceId) && ["CC BY 2.0 FR", "CC0 1.0"].includes(example.license)) : undefined,
       userExamples: Array.isArray(value.userExamples) ? value.userExamples.flatMap((example) =>
         example && typeof example.text === "string" && example.text.trim()
           ? [{ text: example.text, translation: typeof example.translation === "string" ? example.translation : undefined, kind: "sentence" as const, source: "user" as const }]

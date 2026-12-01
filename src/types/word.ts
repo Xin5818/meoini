@@ -68,7 +68,22 @@ export interface Pronunciation {
   sourceUrl?: string;
 }
 
+export interface CorpusExample {
+  text: string;
+  translation?: string;
+  kind: "sentence";
+  source: "Tatoeba";
+  sentenceId: number;
+  sourceUrl: string;
+  author: string;
+  license: "CC BY 2.0 FR" | "CC0 1.0";
+  translationId?: number;
+  translationAuthor?: string;
+  translationLicense?: "CC BY 2.0 FR" | "CC0 1.0";
+}
+
 export interface Flashcard {
+  corpusExamples?: CorpusExample[];
   userExamples?: { text: string; translation?: string; kind: "sentence"; source: "user" }[];
   unitId?: string;
   archivedAt?: number;

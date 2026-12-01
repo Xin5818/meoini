@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CorpusExampleSource } from "../../components/CorpusExampleSource";
 import { highlightExampleWords } from "./exampleHighlight";
 import { Link } from "react-router-dom";
 import { setFlashcardArchived, deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, saveFlashcard } from "../../db/database";
 import { bringTomorrowCardsForward, bringHalfDayCardsForward } from "../../db/database";
 import { DeckUnits, matchesUnit } from "./DeckUnits";
-import type { DictionaryEntry, Flashcard, ReviewRating } from "../../types/word";
+import type { CorpusExample, DictionaryEntry, Flashcard, ReviewRating } from "../../types/word";
 import { applyReview, getFlashcardBack, getFlashcardFront } from "./review";
 import { ActiveDeckSelector } from "../../components/ActiveDeckSelector";
 import { PronunciationPanel } from "../../components/PronunciationPanel";
@@ -315,7 +316,7 @@ export function ReviewPage() {
   const meanings: { text: string; grammaticalForm?: string }[] = dictionaryEntry?.meanings.length
     ? dictionaryEntry.meanings
     : displayedCard?.meaning ? displayedCard.meaning.split("；").filter(Boolean).map((text) => ({ text })) : [];
-  const dictionarySentences: (NonNullable<DictionaryEntry["examples"]>[number] & { source?: "user" })[] = [...(displayedCard?.userExamples ?? []), ...(dictionaryEntry?.examples?.filter((example) => example.kind === "sentence") ?? [])];
+  const dictionarySentences: (NonNullable<DictionaryEntry["examples"]>[number] & { source?: "user" | "Tatoeba" })[] = [...(displayedCard?.userExamples ?? []), ...(dictionaryEntry?.examples?.filter((example) => example.kind === "sentence") ?? []), ...(displayedCard?.corpusExamples ?? [])];
   const sentences = dictionarySentences.length ? dictionarySentences : displayedCard?.example ? [{ text: displayedCard.example, kind: "sentence" as const }] : [];
   const collocations = dictionaryEntry?.examples?.filter((example) => example.kind === "collocation") ?? [];
   const visibleMeanings = getVisibleReviewItems(meanings, 3, showAllMeanings);
@@ -510,9 +511,9 @@ export function ReviewPage() {
                 {t(displayedCard.dictionaryEntry?.forms?.length ? "词形条目（见下方词形信息）" : displayedCard.lookupStatus === "not_found" ? "暂未找到释义" : displayedCard.lookupStatus === "error" ? "查询暂时失败，可稍后在词库重试" : displayedCard.lookupStatus === "querying" ? "释义查询中…" : displayedCard.lookupStatus === "pending" ? "待查询" : "待补充释义")}
               </p>
             )}
-            {dictionaryEntry ? (
+            {dictionaryEntry || sentences.length > 0 ? (
               <section className="space-y-3 border-t border-border pt-3">
-                {dictionaryEntry.forms?.length ? (
+                {dictionaryEntry?.forms?.length ? (
                   <div>
                     <h3 className="text-sm font-semibold text-text">{t("词形信息")}</h3>
                     <ul className="mt-1 space-y-1 text-sm text-text-muted">
@@ -533,6 +534,7 @@ export function ReviewPage() {
                           <p className="text-lg font-medium leading-normal text-text lg:text-xl">&ldquo;<HighlightedExample text={example.text} words={[displayedCard.word, example.formOf ?? ""]} />&rdquo;</p>
                           {"source" in example && example.source === "user" && <span className="text-xs text-text-muted">{t("用户提供")}</span>}
                           {example.translation && <p className="mt-1 text-base text-text-muted"><ScriptSizedText text={example.translation} /></p>}
+                          {"source" in example && example.source === "Tatoeba" && <CorpusExampleSource example={example as CorpusExample} />}
                           {example.formOf && <p className="mt-1 text-xs text-text-muted">{t("词形关系：")} {example.formOf} {t("是")} {displayedCard.word} {t("的")} {t(example.grammaticalForm ?? "词形变化")}</p>}
                         </li>
                       ))}
@@ -549,7 +551,7 @@ export function ReviewPage() {
                       {visibleCollocations.map((example, index) => (
                         <li key={`review-collocation-${index}`}>
                           <p className="text-lg font-medium leading-normal text-text lg:text-xl"><HighlightedExample text={example.text} words={[displayedCard.word, example.formOf ?? ""]} /></p>
-                          {example.translation && <p className="mt-1 text-base text-text-muted">{t("英文释义：")} <ScriptSizedText text={example.translation} /></p>}
+                          {example.translation && <p className="mt-1 text-base text-text-muted"><ScriptSizedText text={example.translation} /></p>}
                           {example.formOf && <p className="mt-1 text-xs text-text-muted">{t("词形关系：")} {example.formOf} {t("是")} {displayedCard.word} {t("的")} {t(example.grammaticalForm ?? "词形变化")}</p>}
                         </li>
                       ))}
