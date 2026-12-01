@@ -1,3 +1,5 @@
+import { reviseReviewRating, type ReviewAttempt } from "../features/flashcards/reviewRating.ts";
+import type { ReviewRating } from "../types/word";
 import Dexie, { type Table } from "dexie";
 import { needsCorpusExamples } from "../features/dictionary/tatoebaExamples.ts";
 import type { CorpusExample, Flashcard } from "../types/word";
@@ -291,6 +293,17 @@ export async function saveFlashcardContentEdit(draft: Flashcard, original: Flash
         updated.exampleOverride = draft.example ?? "";
       }
     }
+    await db.flashcards.put(updated);
+    return updated;
+  });
+}
+
+
+export async function saveReviewRatingChange(attempt: ReviewAttempt, rating: ReviewRating) {
+  return db.transaction("rw", db.flashcards, async () => {
+    const latest = await db.flashcards.get(attempt.after.id);
+    if (!latest) throw new Error("REVIEW_CARD_UNAVAILABLE");
+    const updated = reviseReviewRating(latest, attempt, rating);
     await db.flashcards.put(updated);
     return updated;
   });

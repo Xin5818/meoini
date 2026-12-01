@@ -44,7 +44,7 @@ export function applyReview(
       break;
     }
   }
-  return { ...updated, lastReviewedAt: now, lastReviewMode: "scheduled" };
+  return { ...updated, lastReviewedAt: now, lastReviewMode: "scheduled", lastReviewRating: rating };
 }
 
 export function createFlashcard(input: {

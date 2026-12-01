@@ -1,13 +1,13 @@
+import type { ReviewAttempt } from "./reviewRating";
 import { liveQuery } from "dexie";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EditModal } from "./EditModal";
-import { CorpusExampleSource } from "../../components/CorpusExampleSource";
 import { highlightExampleWords } from "./exampleHighlight";
 import { Link } from "react-router-dom";
-import { setFlashcardArchived, deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, saveFlashcardContentEdit, db } from "../../db/database";
+import { setFlashcardArchived, deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, saveFlashcardContentEdit, saveReviewRatingChange, db } from "../../db/database";
 import { bringTomorrowCardsForward, bringHalfDayCardsForward } from "../../db/database";
 import { DeckUnits, matchesUnit } from "./DeckUnits";
-import type { CorpusExample, DictionaryEntry, Flashcard, ReviewRating } from "../../types/word";
+import type { DictionaryEntry, Flashcard, ReviewRating } from "../../types/word";
 import { applyReview, getFlashcardBack, getFlashcardFront } from "./review";
 import { ActiveDeckSelector } from "../../components/ActiveDeckSelector";
 import { PronunciationPanel } from "../../components/PronunciationPanel";
@@ -34,6 +34,8 @@ export function ReviewPage() {
   const [editingCard, setEditingCard] = useState<Flashcard | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState("");
+  const reviewAttempts = useRef(new Map<string, ReviewAttempt>());
+  const ratingSaveInFlight = useRef(false);
   const [history, setHistory] = useState<Flashcard[]>([]);
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
   const viewingHistory = historyIndex !== null;
@@ -169,6 +171,7 @@ export function ReviewPage() {
 
   function beginSession(cards: Flashcard[], mode: ReviewMode, nextSessionId: string) {
     if (mode === "early") setPausedEarly(null);
+    reviewAttempts.current.clear();
     setHistory([]);
     setHistoryIndex(null);
     setQueue(cards);
@@ -214,6 +217,7 @@ export function ReviewPage() {
     if (sessionMode === "early" && queue.length) {
       setPausedEarly({ deckId: activeDeckId, cardIds: queue.map((card) => card.id) });
     }
+    reviewAttempts.current.clear();
     setHistory([]);
     setHistoryIndex(null);
     setSessionMode(null);
@@ -281,27 +285,47 @@ export function ReviewPage() {
   }
 
   async function rate(rating: ReviewRating) {
-    if (!current || savingReview || viewingHistory) return;
+    if (!displayedCard || savingReview || ratingSaveInFlight.current || editingCard) return;
+    ratingSaveInFlight.current = true;
     setSavingReview(true);
     setReviewError("");
     try {
-      const updated = await withTimeout(db.transaction("rw", db.flashcards, async () => {
-        const latest = await db.flashcards.get(current.id);
-        if (!latest || latest.archivedAt !== undefined) throw new Error("REVIEW_CARD_UNAVAILABLE");
-        const reviewed = sessionMode === "early" ? applyEarlyPractice(latest) : applyReview(latest, rating);
-        await db.flashcards.put(reviewed);
-        return reviewed;
-      }), 10_000, "REVIEW_SAVE_TIMEOUT");
-      setHistory((cards) => [...cards, updated]);
-      const rest = queue.filter((c) => c.id !== current.id);
-      setQueue(rest);
-      setCurrent(rest[0] ?? null);
-      setRevealed(false);
-      collapseReviewContent();
+      if (viewingHistory) {
+        const attempt = reviewAttempts.current.get(displayedCard.id);
+        if (!attempt) throw new Error("REVIEW_RATING_CONFLICT");
+        const updated = await withTimeout(saveReviewRatingChange(attempt, rating), 10_000, "REVIEW_SAVE_TIMEOUT");
+        reviewAttempts.current.set(updated.id, { ...attempt, after: updated });
+        setHistory((cards) => cards.map((card) => card.id === updated.id ? updated : card));
+      } else {
+        if (!current) return;
+        const attempt = await withTimeout(db.transaction("rw", db.flashcards, async () => {
+          const latest = await db.flashcards.get(current.id);
+          if (!latest || latest.archivedAt !== undefined) throw new Error("REVIEW_CARD_UNAVAILABLE");
+          const reviewedAt = Date.now();
+          const mode = sessionMode === "early" ? "early" as const : "scheduled" as const;
+          const reviewed = mode === "early"
+            ? { ...applyEarlyPractice(latest, reviewedAt), lastReviewRating: rating }
+            : applyReview(latest, rating, reviewedAt);
+          await db.flashcards.put(reviewed);
+          return { before: latest, after: reviewed, reviewedAt, mode };
+        }), 10_000, "REVIEW_SAVE_TIMEOUT");
+        reviewAttempts.current.set(attempt.after.id, attempt);
+        setHistory((cards) => [...cards, attempt.after]);
+        const rest = queue.filter((card) => card.id !== current.id);
+        setQueue(rest);
+        setCurrent(rest[0] ?? null);
+        setRevealed(false);
+        collapseReviewContent();
+      }
       await refreshPlan();
     } catch (error) {
-      setReviewError(error instanceof Error && error.message === "REVIEW_SAVE_TIMEOUT" ? "保存复习结果超时，当前卡片保留，可重试评分。" : "保存复习结果失败，当前卡片保留，可重试评分。");
+      setReviewError(error instanceof Error && error.message === "REVIEW_RATING_CONFLICT"
+        ? "此卡片的复习进度已改变，不能覆盖较新的评分。"
+        : error instanceof Error && error.message === "REVIEW_SAVE_TIMEOUT"
+          ? "保存复习结果超时，当前卡片保留，可重试评分。"
+          : "保存复习结果失败，当前卡片保留，可重试评分。");
     } finally {
+      ratingSaveInFlight.current = false;
       setSavingReview(false);
     }
   }
@@ -332,7 +356,7 @@ export function ReviewPage() {
         }
         return;
       }
-      if (!revealed || savingReview || viewingHistory) return;
+      if (!revealed || savingReview || event.repeat) return;
       if (event.key === "1") {
         event.preventDefault();
         void rate("again");
@@ -379,10 +403,7 @@ export function ReviewPage() {
       <header className={`flex items-center justify-between ${sessionMode ? "sticky top-0 z-20 pointer-events-none gap-3 py-2" : ""}`}>
         {/* <h1 className="text-xl font-bold">{sessionMode ? t("复习中") : t("复习计划")}</h1> */}
         {sessionMode && <button type="button" disabled={savingReview} onClick={() => void returnToPlan()} className="pointer-events-auto inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-3 text-sm font-medium text-primary-text underline shadow-sm">{t("返回计划")}</button>}
-        {sessionMode && history.length > 0 && <div className="pointer-events-auto flex gap-2">
-          <button type="button" aria-label={t("上一张")} title={t("上一张")} disabled={savingReview || historyIndex === 0} onClick={() => navigateHistory(-1)} className="h-11 w-11 rounded-lg border border-border bg-surface text-xl shadow-sm disabled:opacity-40">←</button>
-          {viewingHistory && <button type="button" aria-label={t("下一张")} title={t("下一张")} disabled={savingReview} onClick={() => navigateHistory(1)} className="h-11 w-11 rounded-lg border border-border bg-surface text-xl shadow-sm disabled:opacity-40">→</button>}
-        </div>}
+
         {sessionMode && displayedCard && <span className="pointer-events-auto inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-3 text-sm text-text-muted shadow-sm">{t("剩余 {{count}} 张", { count: queue.length })}</span>}
       </header>
 
@@ -460,13 +481,24 @@ export function ReviewPage() {
         <section key={sessionId} className="rounded-2xl border border-success/40 bg-success/10 p-5 text-center" role="status">
           <h2 className="font-semibold text-success">{sessionMode === "early" ? t("提前练习完成") : t("今日复习完成")}</h2>
           <p className="mt-1 text-sm text-success">{t("复习统计已更新。")}</p>
+          {history.length > 0 && <button type="button" aria-label={t("上一张")} title={t("上一张")} disabled={savingReview} onClick={() => navigateHistory(-1)} className="mr-2 mt-3 h-11 w-11 rounded-lg border border-border bg-surface text-xl">←</button>}
+
           <button type="button" onClick={() => void returnToPlan()} className="mt-3 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-success">{t("返回复习计划")}</button>
         </section>
       )}
       {sessionMode && !displayedCard && sessionMessage && <p role="status" className="text-sm text-text-muted">{t(sessionMessage)}</p>}
 
       {sessionMode && displayedCard && (
-        <div className="flex flex-col [overflow-anchor:none] lg:min-h-[calc(100dvh-15rem)] lg:px-16">
+        <div className="relative flex flex-col [overflow-anchor:none] lg:min-h-[calc(100dvh-15rem)] lg:px-28">
+          {history.length > 0 && <nav aria-label={t("复习卡片导航")} className="mb-3 flex justify-between lg:pointer-events-none lg:absolute lg:inset-0 lg:z-10 lg:mb-0">
+            <div className="lg:absolute lg:inset-y-0 lg:left-0 lg:w-11 lg:[container-type:size]">
+              <HistoryArrow label={t("上一张")} symbol="←" disabled={savingReview || historyIndex === 0} onClick={() => navigateHistory(-1)} />
+            </div>
+            <div className="lg:absolute lg:inset-y-0 lg:right-0 lg:w-11 lg:[container-type:size]">
+              <HistoryArrow label={t("下一张")} symbol="→" disabled={savingReview || !viewingHistory} onClick={() => navigateHistory(1)} />
+            </div>
+          </nav>}
+
           <div className="relative mx-auto w-full max-w-[840px] space-y-4 lg:my-auto">
           {!viewingHistory && <div className="flex justify-end gap-2 lg:absolute lg:top-0 lg:left-full lg:ml-3 lg:flex-col lg:z-10">
 
@@ -586,7 +618,6 @@ export function ReviewPage() {
                           <p className="text-lg font-medium leading-normal text-text lg:text-xl">&ldquo;<HighlightedExample text={example.text} words={[displayedCard.word, example.formOf ?? ""]} />&rdquo;</p>
                           {"source" in example && example.source === "user" && <span className="text-xs text-text-muted">{t("用户提供")}</span>}
                           {example.translation && <p className="mt-1 text-base text-text-muted"><ScriptSizedText text={example.translation} /></p>}
-                          {"source" in example && example.source === "Tatoeba" && <CorpusExampleSource example={example as CorpusExample} />}
                           {example.formOf && <p className="mt-1 text-xs text-text-muted">{t("词形关系：")} {example.formOf} {t("是")} {displayedCard.word} {t("的")} {t(example.grammaticalForm ?? "词形变化")}</p>}
                         </li>
                       ))}
@@ -625,12 +656,12 @@ export function ReviewPage() {
         )}
       </div>
 
-      {revealed && !viewingHistory && (
+      {revealed && (
         <div className="lg:absolute lg:inset-y-0 lg:left-full lg:ml-3 lg:mt-0 lg:[container-type:size] lg:w-11 lg:pointer-events-none">
           <div className="grid grid-cols-3 gap-2 lg:sticky lg:pointer-events-auto lg:top-[max(0px,calc(50dvh-74px))] lg:mt-[clamp(0px,calc(50cqh-74px),calc(50dvh-74px))] lg:flex lg:flex-col">
-          <RatingButton rating="again" label={savingReview ? t("保存中…") : t("不会")} disabled={savingReview} onClick={() => void rate("again")} />
-          <RatingButton rating="hard" label={savingReview ? t("保存中…") : t("有点印象")} disabled={savingReview} onClick={() => void rate("hard")} />
-          <RatingButton rating="good" label={savingReview ? t("保存中…") : t("记得")} disabled={savingReview} onClick={() => void rate("good")} />
+          <RatingButton selected={viewingHistory && displayedCard.lastReviewRating === "again"} rating="again" label={savingReview ? t("保存中…") : t("不会")} disabled={savingReview} onClick={() => void rate("again")} />
+          <RatingButton selected={viewingHistory && displayedCard.lastReviewRating === "hard"} rating="hard" label={savingReview ? t("保存中…") : t("有点印象")} disabled={savingReview} onClick={() => void rate("hard")} />
+          <RatingButton selected={viewingHistory && displayedCard.lastReviewRating === "good"} rating="good" label={savingReview ? t("保存中…") : t("记得")} disabled={savingReview} onClick={() => void rate("good")} />
         </div>
         </div>
       )}
@@ -639,6 +670,11 @@ export function ReviewPage() {
       )}
     </div>
   );
+}
+
+function HistoryArrow({ label, symbol, disabled, onClick }: { label: string; symbol: string; disabled: boolean; onClick: () => void }) {
+  return <button type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick}
+    className="pointer-events-auto h-11 w-11 rounded-xl border border-border bg-surface text-xl text-primary-text shadow-sm hover:bg-surface-hover disabled:opacity-40 lg:sticky lg:top-[max(0px,calc(50dvh-22px))] lg:mt-[clamp(0px,calc(50cqh-22px),calc(50dvh-22px))]">{symbol}</button>;
 }
 
 function HighlightedExample({ text, words }: { text: string; words: string[] }) {
@@ -697,8 +733,9 @@ const ratingPaths: Record<ReviewRating, string> = {
   good: "m5 12 4 4L19 6",
 };
 
-function RatingButton({ rating, label, disabled, onClick }: {
+function RatingButton({ rating, label, disabled, onClick, selected = false }: {
   rating: ReviewRating;
+  selected?: boolean;
   label: string;
   disabled: boolean;
   onClick: () => void;
@@ -707,10 +744,11 @@ function RatingButton({ rating, label, disabled, onClick }: {
     <button
       type="button"
       aria-label={label}
+      aria-pressed={selected}
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-surface text-text shadow-sm hover:bg-surface-hover disabled:opacity-50"
+      className={"inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border text-text shadow-sm hover:bg-surface-hover disabled:opacity-50 " + (selected ? "border-primary-text bg-primary" : "border-border bg-surface")}
     >
       <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <path d={ratingPaths[rating]} />

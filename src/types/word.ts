@@ -109,6 +109,7 @@ export interface Flashcard {
   lookupError?: string;
   lastReviewedAt?: number;
   lastReviewMode?: "scheduled" | "early";
+  lastReviewRating?: ReviewRating;
   earlyReviewCount?: number;
   tags: string[];
   createdAt: number;

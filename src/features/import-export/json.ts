@@ -41,6 +41,7 @@ export function parseFlashcardsFromJson(text: string): Flashcard[] {
       lookupError: value.lookupError,
       lastReviewedAt: value.lastReviewedAt,
       lastReviewMode: value.lastReviewMode,
+      lastReviewRating: value.lastReviewRating,
       earlyReviewCount: value.earlyReviewCount,
       tags: Array.isArray(value.tags) ? value.tags.filter((tag): tag is string => typeof tag === "string") : [],
       createdAt: typeof value.createdAt === "number" ? value.createdAt : now,
