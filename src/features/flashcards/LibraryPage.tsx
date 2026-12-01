@@ -6,10 +6,10 @@ import {
   setFlashcardArchived,
   getFlashcards,
   getFlashcardsByDeck,
-  moveFlashcardToDeck,
   saveFlashcard,
   saveFlashcardContentEdit,
 } from "../../db/database";
+import { BatchCardMove } from "../../components/BatchCardMove";
 import { ExampleBackfill } from "../../components/ExampleBackfill";
 import { EditModal } from "./EditModal";
 import { DeckUnits, matchesUnit } from "./DeckUnits";
@@ -41,7 +41,6 @@ export function LibraryPage() {
   const [allDecksView, setAllDecksView] = useState(false);
   const [deckEditor, setDeckEditor] = useState<Deck | null>(null);
   const [deckDeleteTarget, setDeckDeleteTarget] = useState<Deck | null>(null);
-  const [movingCardId, setMovingCardId] = useState<string | null>(null);
   const [deckCounts, setDeckCounts] = useState<Record<string, number>>({});
   const [showCustomForm, setShowCustomForm] = useState(false);
 
@@ -162,11 +161,6 @@ export function LibraryPage() {
     await load();
   }
 
-  async function moveCard(card: Flashcard, targetDeckId: string) {
-    if (targetDeckId === card.deckId) return;
-    await moveFlashcardToDeck(card.id, targetDeckId);
-    await load();
-  }
 
   return (
     <div className="space-y-5">
@@ -203,7 +197,6 @@ export function LibraryPage() {
           <div className="ml-4 border-l border-border pl-2">
       {!allDecksView && expandedDeckId === deck.id && activeDeckId === deck.id && <DeckUnits tree key={activeDeckId} deckId={activeDeckId} scope={unitScope} counts={unitCounts}
         onChange={(scope) => { setUnitSelection({ deckId: activeDeckId, scope }); setSelectedCards([]); }}
-        selected={filtered.filter((card) => card.deckId === activeDeckId && selectedCards.includes(card.id)).map((card) => card.id)}
         onAssigned={async () => { setSelectedCards([]); await load(); }}
       />}
           </div>
@@ -249,6 +242,14 @@ export function LibraryPage() {
         </select>
       )}
 
+      {filtered.some((card) => selectedCards.includes(card.id)) && (
+        <BatchCardMove key={activeDeckId + ":" + allDecksView}
+          ids={filtered.filter((card) => selectedCards.includes(card.id)).map((card) => card.id)}
+          decks={decks} defaultDeckId={activeDeckId}
+          onCancel={() => setSelectedCards([])}
+          onMoved={async () => { setSelectedCards([]); await load(true); }} />
+      )}
+
       {loading ? <p role="status" className="py-8 text-center text-sm text-text-muted">{t("正在读取词库…")}</p> : loadError ? (
         <div className="rounded-xl bg-error/10 p-4 text-sm text-error" role="alert">
           <p>{t(loadError)}</p>
@@ -263,7 +264,7 @@ export function LibraryPage() {
             <div className="flex flex-1 items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="break-words whitespace-pre-wrap font-semibold text-text">{getFlashcardFront(card)}</p>
-                {!allDecksView && <input type="checkbox" aria-label={t("选择卡片")} checked={selectedCards.includes(card.id)}
+                {<input type="checkbox" aria-label={t("选择卡片")} checked={selectedCards.includes(card.id)}
                   onChange={(event) => setSelectedCards((ids) => event.target.checked ? [...ids, card.id] : ids.filter((id) => id !== card.id))}
                 />}
                 {card.archivedAt !== undefined && (
@@ -295,7 +296,7 @@ export function LibraryPage() {
                     ))}
                   </div>
                 )}
-                <label className="mt-2 flex items-center gap-2 text-xs text-text-muted">{t("移动到闪卡库")}<select value={card.deckId ?? DEFAULT_DECK_ID} disabled={movingCardId === card.id} onChange={(event) => { setMovingCardId(card.id); void moveCard(card, event.target.value).catch(() => setActionError("移动闪卡失败，请重试。" )).finally(() => setMovingCardId(null)); }} className="rounded border border-border bg-surface px-2 py-1">{decks.map((deck) => <option key={deck.id} value={deck.id}>{deck.icon} {deck.id === DEFAULT_DECK_ID ? t("默认闪卡库") : deck.name}</option>)}</select></label>
+
               </div>
               <div className="flex shrink-0 gap-1">
                 <button

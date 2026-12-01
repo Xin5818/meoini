@@ -3,6 +3,12 @@ export type InterfaceLanguage = "zh-CN" | "en";
 export const INTERFACE_LANGUAGE_KEY = "meoini.interfaceLanguage";
 
 export const englishMessages: Record<string, string> = Object.fromEntries([
+  ["拖动排序", "Drag to reorder"],
+  ["移动所选卡片", "Move selected cards"],
+  ["已选 {{count}} 张", "{{count}} selected"],
+  ["目标闪卡库", "Destination deck"],
+  ["目标单元", "Destination unit"],
+  ["取消选择", "Clear selection"],
   ["复合词拆解", "Compound breakdown"],
   ["暂无释义", "Definition unavailable"],
   ["复习卡片导航", "Review card navigation"],

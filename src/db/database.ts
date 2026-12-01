@@ -99,6 +99,17 @@ export async function deleteDeck(deckId: string, mode: "delete-cards" | "move-to
   });
 }
 
+export async function moveFlashcards(ids: string[], deckId: string, unitId?: string) {
+  const units = db.table<DeckUnit, string>("units");
+  return db.transaction("rw", db.flashcards, db.decks, units, async () => {
+    if (!(await db.decks.get(deckId))) throw new Error("INVALID_DECK");
+    if (unitId && (await units.get(unitId))?.deckId !== deckId) throw new Error("INVALID_UNIT");
+    const uniqueIds = [...new Set(ids)];
+    if (!uniqueIds.length) return 0;
+    return db.flashcards.where("id").anyOf(uniqueIds).modify({ deckId, unitId });
+  });
+}
+
 export async function moveFlashcardToDeck(cardId: string, deckId: string) {
   await db.flashcards.update(cardId, { deckId, unitId: undefined });
 }
@@ -187,14 +198,20 @@ export async function saveDeckUnit(unit: DeckUnit) {
   await db.table<DeckUnit, string>("units").put(unit);
 }
 
-export async function renameDeckUnits(deckId: string, names: { id: string; name: string }[]) {
+export async function renameDeckUnits(deckId: string, names: { id: string; name: string }[], reorder = false) {
   const table = db.table<DeckUnit, string>("units");
   if (names.some((unit) => !unit.name.trim())) throw new Error("EMPTY_UNIT_NAME");
+  if (new Set(names.map((unit) => unit.id)).size !== names.length) throw new Error("DUPLICATE_UNIT");
   await db.transaction("rw", table, async () => {
-    for (const unit of names) {
+    if (reorder) {
+      const current = await table.where("deckId").equals(deckId).toArray();
+      const ids = new Set(current.map((unit) => unit.id));
+      if (current.length !== names.length || names.some((unit) => !ids.has(unit.id))) throw new Error("UNIT_LIST_CHANGED");
+    }
+    for (const [order, unit] of names.entries()) {
       const existing = await table.get(unit.id);
       if (!existing || existing.deckId !== deckId) throw new Error("INVALID_UNIT");
-      await table.update(unit.id, { name: unit.name.trim() });
+      await table.update(unit.id, { name: unit.name.trim(), ...(reorder ? { order } : {}) });
     }
   });
 }
