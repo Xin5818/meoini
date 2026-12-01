@@ -1,8 +1,9 @@
+import { liveQuery } from "dexie";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CorpusExampleSource } from "../../components/CorpusExampleSource";
 import { highlightExampleWords } from "./exampleHighlight";
 import { Link } from "react-router-dom";
-import { setFlashcardArchived, deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, saveFlashcard } from "../../db/database";
+import { setFlashcardArchived, deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, db } from "../../db/database";
 import { bringTomorrowCardsForward, bringHalfDayCardsForward } from "../../db/database";
 import { DeckUnits, matchesUnit } from "./DeckUnits";
 import type { CorpusExample, DictionaryEntry, Flashcard, ReviewRating } from "../../types/word";
@@ -49,6 +50,18 @@ export function ReviewPage() {
   const [savingReview, setSavingReview] = useState(false);
   const [reviewError, setReviewError] = useState("");
   const planRefreshInFlight = useRef(false);
+
+  useEffect(() => {
+    if (!current?.id) return;
+    const id = current.id;
+    const subscription = liveQuery(() => db.flashcards.get(id)).subscribe({
+      next: (latest) => {
+        if (latest) setCurrent((card) => card?.id === id ? latest : card);
+      },
+      error: () => setReviewError("读取闪卡失败，请重试。"),
+    });
+    return () => subscription.unsubscribe();
+  }, [current?.id]);
 
   const refreshPlan = useCallback(async () => {
     if (planRefreshInFlight.current) return;
@@ -248,11 +261,16 @@ export function ReviewPage() {
 
   async function rate(rating: ReviewRating) {
     if (!current || savingReview || viewingHistory) return;
-    const updated = sessionMode === "early" ? applyEarlyPractice(current) : applyReview(current, rating);
     setSavingReview(true);
     setReviewError("");
     try {
-      await withTimeout(saveFlashcard(updated), 10_000, "REVIEW_SAVE_TIMEOUT");
+      const updated = await withTimeout(db.transaction("rw", db.flashcards, async () => {
+        const latest = await db.flashcards.get(current.id);
+        if (!latest || latest.archivedAt !== undefined) throw new Error("REVIEW_CARD_UNAVAILABLE");
+        const reviewed = sessionMode === "early" ? applyEarlyPractice(latest) : applyReview(latest, rating);
+        await db.flashcards.put(reviewed);
+        return reviewed;
+      }), 10_000, "REVIEW_SAVE_TIMEOUT");
       setHistory((cards) => [...cards, updated]);
       const rest = queue.filter((c) => c.id !== current.id);
       setQueue(rest);
