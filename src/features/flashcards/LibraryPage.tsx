@@ -7,8 +7,10 @@ import {
   getFlashcardsByDeck,
   moveFlashcardToDeck,
   saveFlashcard,
+  saveFlashcardContentEdit,
 } from "../../db/database";
 import { ExampleBackfill } from "../../components/ExampleBackfill";
+import { EditModal } from "./EditModal";
 import { DeckUnits, matchesUnit } from "./DeckUnits";
 import type { Flashcard } from "../../types/word";
 import { lookupAndUpdateFlashcard } from "../import-export/txt";
@@ -117,9 +119,10 @@ export function LibraryPage() {
   }
 
   async function handleSaveEdit(form: Flashcard) {
+    if (!editing) return;
     setActionError("");
     try {
-      await withTimeout(saveFlashcard(form), 10_000, "LIBRARY_ACTION_TIMEOUT");
+      await withTimeout(saveFlashcardContentEdit(form, editing), 10_000, "LIBRARY_ACTION_TIMEOUT");
       setEditing(null);
       await load();
     } catch {
@@ -362,110 +365,4 @@ function CustomFlashcardForm({ decks, defaultDeckId, onCancel, onSave }: { decks
 function DeckDeleteDialog({ deck, onCancel, onDeleteCards, onMoveCards }: { deck: Deck; onCancel: () => void; onDeleteCards: () => void; onMoveCards: () => void }) {
   const { t } = useI18n();
   return <div className="fixed inset-0 z-30 flex items-center justify-center bg-overlay p-4"><section role="alertdialog" aria-modal="true" className="w-full max-w-md space-y-3 rounded-2xl bg-surface p-5"><h2 className="text-lg font-bold">{t("删除闪卡库")}: {deck.name}</h2><p className="text-sm text-text-muted">{t("选择如何处理此库中的卡片。此操作无法撤销。")}</p><button type="button" onClick={onMoveCards} className="w-full rounded-lg border border-primary-text px-3 py-2 text-sm font-semibold text-primary-text">{t("删除闪卡库并将卡片移入默认库")}</button><button type="button" onClick={onDeleteCards} className="w-full rounded-lg bg-error px-3 py-2 text-sm font-semibold text-text-inverse">{t("删除闪卡库及其中全部卡片")}</button><button type="button" onClick={onCancel} className="w-full rounded-lg border border-border px-3 py-2 text-sm">{t("取消")}</button></section></div>;
-}
-
-function EditModal({
-  card,
-  decks,
-  onClose,
-  onSave,
-  t,
-}: {
-  card: Flashcard;
-  decks: Deck[];
-  onClose: () => void;
-  onSave: (c: Flashcard) => void;
-  t: (message: string) => string;
-}) {
-  const [form, setForm] = useState(card);
-
-  useEscapeKey(onClose);
-
-  return (
-    <div className="fixed inset-0 z-20 flex items-end justify-center bg-overlay p-4 sm:items-center">
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-surface p-5 shadow-xl">
-        <h2 className="text-lg font-bold">{t("编辑闪卡")}</h2>
-        <div className="mt-4 space-y-3">
-          {form.cardType === "custom" ? <>
-            <TextAreaField label={t("正面（必填）")} value={form.front ?? ""} onChange={(front) => setForm({ ...form, front })} />
-            <TextAreaField label={t("背面（必填）")} value={form.back ?? ""} onChange={(back) => setForm({ ...form, back })} />
-            <TextAreaField label={t("备注（可选）")} value={form.notes ?? ""} onChange={(notes) => setForm({ ...form, notes: notes || undefined })} />
-            <Field label={t("音频 URL（可选）")} value={form.audioUrl ?? ""} onChange={(audioUrl) => setForm({ ...form, audioUrl: audioUrl || undefined })} />
-            <Field label={t("图片 URL（可选）")} value={form.imageUrl ?? ""} onChange={(imageUrl) => setForm({ ...form, imageUrl: imageUrl || undefined })} />
-            <label className="block text-sm">{t("所属闪卡库")}<select value={form.deckId} onChange={(event) => setForm({ ...form, deckId: event.target.value })} className="mt-1 w-full rounded-lg border border-border px-3 py-2">{decks.map((deck) => <option key={deck.id} value={deck.id}>{deck.id === DEFAULT_DECK_ID && deck.name === "默认闪卡库" ? t("默认闪卡库") : deck.name}</option>)}</select></label>
-          </> : <>
-          <Field
-            label={t("单词")}
-            value={form.word}
-            onChange={(word) => setForm({ ...form, word })}
-          />
-          <Field
-            label={t("释义")}
-            value={form.meaning}
-            onChange={(meaning) => setForm({ ...form, meaning })}
-          />
-          <Field
-            label={t("例句")}
-            value={form.example ?? ""}
-            onChange={(example) => setForm({ ...form, example: example || undefined })}
-          />
-          <Field
-            label={t("标签（用 | 分隔）")}
-            value={form.tags.join("|")}
-            onChange={(raw) =>
-              setForm({
-                ...form,
-                tags: raw
-                  .split("|")
-                  .map((t) => t.trim())
-                  .filter(Boolean),
-              })
-            }
-          />
-          </>}
-        </div>
-        <div className="mt-6 flex gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 rounded-xl border border-border py-2.5 text-sm"
-          >
-            {t("取消")}
-          </button>
-          <button
-            type="button"
-            onClick={() => onSave(form)}
-            className="flex-1 rounded-xl bg-primary-text py-2.5 text-sm font-semibold text-text-inverse"
-          >
-            {t("保存")}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function TextAreaField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return <label className="block text-sm"><span className="text-text-muted">{label}</span><textarea rows={4} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-transparent px-3 py-2" /></label>;
-}
-
-function Field({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <label className="block text-sm">
-      <span className="text-text-muted">{label}</span>
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="mt-1 w-full rounded-lg border border-border px-3 py-2"
-      />
-    </label>
-  );
 }

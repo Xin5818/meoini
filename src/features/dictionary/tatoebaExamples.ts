@@ -22,7 +22,7 @@ function reusable(sentence: Sentence, lang: string) {
 
 export function needsCorpusExamples(card: Flashcard) {
   return card.cardType !== "custom" && card.language === "fi" &&
-    Boolean(card.meaning.trim()) && !card.example?.trim() &&
+    Boolean(card.meaning.trim()) && card.exampleOverride === undefined && !card.example?.trim() &&
     !card.userExamples?.some((example) => example.text.trim()) &&
     !card.corpusExamples?.some((example) => example.text.trim()) &&
     !card.dictionaryEntry?.examples?.some((example) => example.kind === "sentence" && example.text.trim());

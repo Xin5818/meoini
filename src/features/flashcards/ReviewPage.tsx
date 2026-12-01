@@ -1,9 +1,10 @@
 import { liveQuery } from "dexie";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { EditModal } from "./EditModal";
 import { CorpusExampleSource } from "../../components/CorpusExampleSource";
 import { highlightExampleWords } from "./exampleHighlight";
 import { Link } from "react-router-dom";
-import { setFlashcardArchived, deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, db } from "../../db/database";
+import { setFlashcardArchived, deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, saveFlashcardContentEdit, db } from "../../db/database";
 import { bringTomorrowCardsForward, bringHalfDayCardsForward } from "../../db/database";
 import { DeckUnits, matchesUnit } from "./DeckUnits";
 import type { CorpusExample, DictionaryEntry, Flashcard, ReviewRating } from "../../types/word";
@@ -21,7 +22,7 @@ type EarlyLimit = 10 | 20 | "all";
 
 export function ReviewPage() {
   const { t } = useI18n();
-  const { activeDeckId } = useDecks();
+  const { activeDeckId, decks } = useDecks();
   const [pausedEarly, setPausedEarly] = useState<{ deckId: string; cardIds: string[] } | null>(null);
   const [unitSelection, setUnitSelection] = useState({ deckId: activeDeckId, scope: "all" });
   const unitScope = unitSelection.deckId === activeDeckId ? unitSelection.scope : "all";
@@ -30,6 +31,9 @@ export function ReviewPage() {
   const pronunciationRef = useRef<HTMLDivElement>(null);
   const [queue, setQueue] = useState<Flashcard[]>([]);
   const [current, setCurrent] = useState<Flashcard | null>(null);
+  const [editingCard, setEditingCard] = useState<Flashcard | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState("");
   const [history, setHistory] = useState<Flashcard[]>([]);
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
   const viewingHistory = historyIndex !== null;
@@ -259,6 +263,23 @@ export function ReviewPage() {
     }
   }
 
+  async function saveReviewEdit(draft: Flashcard) {
+    if (!editingCard || savingEdit) return;
+    setSavingEdit(true);
+    setEditError("");
+    try {
+      const updated = await withTimeout(saveFlashcardContentEdit(draft, editingCard), 10_000, "REVIEW_EDIT_TIMEOUT");
+      setCurrent((card) => card?.id === updated.id ? updated : card);
+      setQueue((cards) => cards.map((card) => card.id === updated.id ? updated : card));
+      setHistory((cards) => cards.map((card) => card.id === updated.id ? updated : card));
+      setEditingCard(null);
+    } catch {
+      setEditError("保存闪卡失败，请重试。");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   async function rate(rating: ReviewRating) {
     if (!current || savingReview || viewingHistory) return;
     setSavingReview(true);
@@ -287,7 +308,7 @@ export function ReviewPage() {
 
   // 桌面端键盘快捷键：Space 翻转卡片，1 / 2 / 3 评分（评分需先翻转）。
   useEffect(() => {
-    if (!sessionMode || !displayedCard) return;
+    if (!sessionMode || !displayedCard || editingCard) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (
@@ -326,16 +347,20 @@ export function ReviewPage() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
     // rate 依赖 sessionMode / current / savingReview / queue，均由下列依赖触发重建。
-  }, [sessionMode, current, displayedCard, revealed, savingReview, queue, viewingHistory]);
+  }, [sessionMode, current, displayedCard, revealed, savingReview, queue, viewingHistory, editingCard]);
 
   if (planLoading && planStats.dueToday === 0 && planStats.notDue === 0 && planStats.newCards === 0) return <div><p role="status" className="text-text-muted">{t("加载复习计划…")}</p>{planError && <p role="alert" className="mt-2 text-sm text-error">{t(planError)} <button type="button" onClick={() => void refreshPlan()} className="underline">{t("重试")}</button></p>}</div>;
 
   const dictionaryEntry = displayedCard?.dictionaryEntry;
-  const meanings: { text: string; grammaticalForm?: string }[] = dictionaryEntry?.meanings.length
+  const meanings: { text: string; grammaticalForm?: string }[] = displayedCard?.meaningOverride !== undefined
+    ? [{ text: displayedCard.meaningOverride }]
+    : dictionaryEntry?.meanings.length
     ? dictionaryEntry.meanings
     : displayedCard?.meaning ? displayedCard.meaning.split("；").filter(Boolean).map((text) => ({ text })) : [];
   const dictionarySentences: (NonNullable<DictionaryEntry["examples"]>[number] & { source?: "user" | "Tatoeba" })[] = [...(displayedCard?.userExamples ?? []), ...(dictionaryEntry?.examples?.filter((example) => example.kind === "sentence") ?? []), ...(displayedCard?.corpusExamples ?? [])];
-  const sentences = dictionarySentences.length ? dictionarySentences : displayedCard?.example ? [{ text: displayedCard.example, kind: "sentence" as const }] : [];
+  const sentences = displayedCard?.exampleOverride !== undefined
+    ? (displayedCard.exampleOverride ? [{ text: displayedCard.exampleOverride, kind: "sentence" as const, source: "user" as const, formOf: undefined, grammaticalForm: undefined, translation: undefined }] : [])
+    : dictionarySentences.length ? dictionarySentences : displayedCard?.example ? [{ text: displayedCard.example, kind: "sentence" as const }] : [];
   const collocations = dictionaryEntry?.examples?.filter((example) => example.kind === "collocation") ?? [];
   const visibleMeanings = getVisibleReviewItems(meanings, 3, showAllMeanings);
   const visibleSentences = getVisibleReviewItems(sentences, 2, showAllExamples);
@@ -343,6 +368,10 @@ export function ReviewPage() {
 
   return (
     <div className="space-y-6">
+      {editingCard && <EditModal key={editingCard.id} card={editingCard} decks={decks}
+        saving={savingEdit} error={editError} allowDeckChange={false} onClose={() => !savingEdit && setEditingCard(null)}
+        onSave={(draft) => void saveReviewEdit(draft)} t={t} />}
+
       {!sessionMode && <>
         <ActiveDeckSelector />
         <DeckUnits key={activeDeckId} deckId={activeDeckId} scope={unitScope} onChange={(scope) => setUnitSelection({ deckId: activeDeckId, scope })} />
@@ -440,6 +469,7 @@ export function ReviewPage() {
         <div className="flex flex-col [overflow-anchor:none] lg:min-h-[calc(100dvh-15rem)] lg:px-16">
           <div className="relative mx-auto w-full max-w-[840px] space-y-4 lg:my-auto">
           {!viewingHistory && <div className="flex justify-end gap-2 lg:absolute lg:top-0 lg:left-full lg:ml-3 lg:flex-col lg:z-10">
+
           <button type="button" disabled={savingReview} onClick={() => void deleteCurrentCard()} aria-label={t("删除此卡片")} title={t("删除此卡片")} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-error hover:bg-error/10 disabled:opacity-50">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5" />
@@ -468,8 +498,12 @@ export function ReviewPage() {
           if (e.key === " ") e.preventDefault();
         }}
       >
-        <div className="mt-2">
-          <p className={`whitespace-pre-wrap break-words font-semibold leading-relaxed text-text ${displayedCard.cardType === "custom" ? "text-[22px] lg:text-2xl" : "text-3xl lg:text-4xl"}`}>{getFlashcardFront(displayedCard)}</p>
+        <div className="mt-2 flex items-start justify-between gap-3">
+          <p className={`min-w-0 flex-1 whitespace-pre-wrap break-words font-semibold leading-relaxed text-text ${displayedCard.cardType === "custom" ? "text-[22px] lg:text-2xl" : "text-3xl lg:text-4xl"}`}>{getFlashcardFront(displayedCard)}</p>
+          {revealed && <button type="button" disabled={savingReview} onClick={() => { setEditError(""); setEditingCard(displayedCard); }}
+            aria-label={t("编辑闪卡")} title={t("编辑闪卡")} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-primary-text hover:bg-surface-hover disabled:opacity-50">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 3 5 5M4 20l5-1L21 7a2 2 0 0 0-5-5L4 14l-1 7Z" /></svg>
+          </button>}
         </div>
 
         {revealed && displayedCard.language === "fi" && (

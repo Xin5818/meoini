@@ -83,6 +83,8 @@ export interface CorpusExample {
 }
 
 export interface Flashcard {
+  meaningOverride?: string;
+  exampleOverride?: string;
   corpusExamples?: CorpusExample[];
   userExamples?: { text: string; translation?: string; kind: "sentence"; source: "user" }[];
   unitId?: string;

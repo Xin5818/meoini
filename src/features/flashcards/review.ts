@@ -106,5 +106,5 @@ export function getFlashcardFront(card: Flashcard): string {
 }
 
 export function getFlashcardBack(card: Flashcard): string {
-  return card.cardType === "custom" ? card.back ?? "" : card.meaning;
+  return card.cardType === "custom" ? card.back ?? "" : card.meaningOverride ?? card.meaning;
 }

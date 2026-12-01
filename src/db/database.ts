@@ -263,3 +263,35 @@ export async function saveCorpusExamplesIfMissing(id: string, examples: CorpusEx
     return true;
   });
 }
+
+
+export async function saveFlashcardContentEdit(draft: Flashcard, original: Flashcard) {
+  return db.transaction("rw", db.flashcards, db.decks, async () => {
+    const latest = await db.flashcards.get(original.id);
+    if (!latest) throw new Error("CARD_NOT_FOUND");
+    const updated = { ...latest };
+    const fields = ["word", "front", "back", "notes", "audioUrl", "imageUrl", "tags"] as const;
+    for (const field of fields) {
+      if (JSON.stringify(draft[field]) !== JSON.stringify(original[field])) {
+        Object.assign(updated, { [field]: draft[field] });
+      }
+    }
+    if (draft.deckId !== original.deckId) {
+      if (!(await db.decks.get(draft.deckId))) throw new Error("INVALID_DECK");
+      updated.deckId = draft.deckId;
+      updated.unitId = undefined;
+    }
+    if (draft.cardType !== "custom") {
+      if (draft.meaning !== (original.meaningOverride ?? original.meaning)) {
+        updated.meaning = draft.meaning;
+        updated.meaningOverride = draft.meaning;
+      }
+      if ((draft.example ?? "") !== (original.exampleOverride ?? original.userExamples?.[0]?.text ?? original.example ?? original.corpusExamples?.[0]?.text ?? "")) {
+        updated.example = draft.example;
+        updated.exampleOverride = draft.example ?? "";
+      }
+    }
+    await db.flashcards.put(updated);
+    return updated;
+  });
+}

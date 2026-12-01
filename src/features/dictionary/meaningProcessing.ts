@@ -71,9 +71,9 @@ export function applyDictionaryEntryToFlashcard(
   if (!entry || (cleanMeanings.length === 0 && cleanForms.length === 0)) {
     return {
       ...card,
-      meaning: "",
+      meaning: card.meaningOverride ?? "",
       partOfSpeech: undefined,
-      example: undefined,
+      example: card.exampleOverride || undefined,
       dictionaryEntry: undefined,
       lookupStatus: "not_found",
     };
@@ -91,12 +91,12 @@ export function applyDictionaryEntryToFlashcard(
   };
   return {
     ...card,
-    meaning: cleanMeanings.map((meaning) => meaning.text).join("；"),
+    meaning: card.meaningOverride ?? cleanMeanings.map((meaning) => meaning.text).join("；"),
     partOfSpeech: [...new Set([
       ...cleanMeanings.map((meaning) => meaning.partOfSpeech),
       ...cleanForms.map((form) => form.partOfSpeech),
     ].filter(Boolean))].join("、") || undefined,
-    example: cleanExamples?.find((example) => example.kind === "sentence")?.text,
+    example: card.exampleOverride !== undefined ? card.exampleOverride || undefined : cleanExamples?.find((example) => example.kind === "sentence")?.text,
     dictionaryEntry: cleanedEntry,
     lookupStatus: "found",
   };
