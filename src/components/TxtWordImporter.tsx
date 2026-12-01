@@ -1,12 +1,10 @@
 import { getDeckUnits, saveDeckUnit, type DeckUnit } from "../db/database";
-import { useEffect, useState } from "react";
-import { saveFlashcardIfAbsent } from "../db/database";
-import { createDictionaryFlashcard } from "../features/dictionary/meaningProcessing";
-import { getLanguageLabel, getSupportedDictionaryLanguages, searchDictionaryExact } from "../features/dictionary/dictionaryService";
-import { getExistingWordKeys, parseWordListDetailed } from "../features/import-export/txt";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { getLanguageLabel, getSupportedDictionaryLanguages } from "../features/dictionary/dictionaryService";
+import { parseWordListDetailed } from "../features/import-export/txt";
 import { loadSettings } from "../features/settings/settingsStore";
-import { importFlashcardsFromCsv, parseFlashcardsFromCsv } from "../features/import-export/csv";
-import { importFlashcardsFromJson, parseFlashcardsFromJson } from "../features/import-export/json";
+import { parseFlashcardsFromCsv } from "../features/import-export/csv";
+import { parseFlashcardsFromJson } from "../features/import-export/json";
 import type { Flashcard } from "../types/word";
 import { useI18n } from "../i18n/I18nProvider";
 import { useDecks } from "../features/decks/DeckContext";
@@ -15,34 +13,26 @@ import { DeckIcon } from "./DeckIcon";
 
 import type { WordImportRow } from "../features/import-export/wordListParser";
 
-const LOOKUP_CONCURRENCY = 2;
-
-type NotImported = {
-  id: string;
-  word: string;
-  example?: string;
-  translation?: string;
-  deckId: string;
-  unitId?: string;
-  language: string;
-  outcome: "not_found" | "error";
-};
-
-interface BatchProgress {
-  total: number;
-  pending: number;
-  querying: number;
-  found: number;
-  notFound: number;
-  failed: number;
-}
+import { importTask } from "../features/import-export/importStore";
+import type { BatchProgress } from "../features/import-export/importTask";
 
 export function TxtWordImporter({ onImported }: { onImported: () => Promise<void> }) {
   const { t } = useI18n();
+  const task = useSyncExternalStore(importTask.subscribe, importTask.getSnapshot);
+  const { notImported, progress: batchProgress } = task;
+  const [preparing, setPreparing] = useState(false);
+  const busy = preparing || task.busy;
+  const status = task.status ? t(task.status.key, task.status.values) : "";
+  const wasBusy = useRef(task.busy);
+  useEffect(() => {
+    if (wasBusy.current && !task.busy) void onImported();
+    wasBusy.current = task.busy;
+  }, [task.busy, onImported]);
+
   const { decks, activeDeckId, setActiveDeckId } = useDecks();
-  const [targetDeckId, setTargetDeckId] = useState(activeDeckId);
+  const [targetDeckId, setTargetDeckId] = useState(task.target?.deckId ?? activeDeckId);
   const [units, setUnits] = useState<DeckUnit[]>([]);
-  const [unitTarget, setUnitTarget] = useState({ deckId: activeDeckId, unitId: "" });
+  const [unitTarget, setUnitTarget] = useState({ deckId: task.target?.deckId ?? activeDeckId, unitId: task.target?.unitId ?? "" });
   const targetUnitId = unitTarget.deckId === targetDeckId ? unitTarget.unitId : "";
   const [unitsLoading, setUnitsLoading] = useState(false);
   useEffect(() => {
@@ -56,27 +46,27 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
     return () => { cancelled = true; };
   }, [targetDeckId]);
 
-  const [language, setLanguage] = useState(() => loadSettings().learningLanguage);
-  const [notImported, setNotImported] = useState<NotImported[]>([]);
+  const [language, setLanguage] = useState(() => task.target?.language || loadSettings().learningLanguage);
   const [error, setError] = useState("");
-  const [status, setStatus] = useState("");
-  const [busy, setBusy] = useState(false);
   const [txtPreview, setTxtPreview] = useState<WordImportRow[] | null>(null);
   const [txtWarnings, setTxtWarnings] = useState({ duplicates: 0, invalid: 0 });
   const [csvPreview, setCsvPreview] = useState<Flashcard[] | null>(null);
   const [structuredFormat, setStructuredFormat] = useState<"csv" | "json" | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [batchProgress, setBatchProgress] = useState<BatchProgress | null>(null);
 
-  useEffect(() => setTargetDeckId(activeDeckId), [activeDeckId]);
+  useEffect(() => {
+    if (task.busy && task.target) {
+      setTargetDeckId(task.target.deckId);
+      if (task.target.language) setLanguage(task.target.language);
+      setUnitTarget({ deckId: task.target.deckId, unitId: task.target.unitId ?? "" });
+    } else setTargetDeckId(activeDeckId);
+  }, [activeDeckId, task.busy, task.target]);
 
   async function handleFile(file?: File) {
     setError("");
-    setStatus("");
     setTxtPreview(null);
     setCsvPreview(null);
     setStructuredFormat(null);
-    setBatchProgress(null);
     setSelectedFile(file ?? null);
     if (!file) return;
     const extension = file.name.split(".").pop()?.toLowerCase();
@@ -101,7 +91,7 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
       return;
     }
     try {
-      setBusy(true);
+      setPreparing(true);
       const parsed = parseWordListDetailed(await file.text());
       if (!parsed.words.length) {
         setError("没有找到有效单词，请检查 TXT 文件内容或编码。");
@@ -112,19 +102,18 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
     } catch {
       setError("读取 TXT 文件失败，请尝试使用 UTF-8 编码保存。");
     } finally {
-      setBusy(false);
+      setPreparing(false);
     }
   }
 
   async function handleImport() {
     if (!csvPreview?.length || busy) return;
-    setBusy(true);
+    setPreparing(true);
     setError("");
     try {
       if (selectedFile && csvPreview) {
         const text = await selectedFile.text();
-        const count = structuredFormat === "json" ? await importFlashcardsFromJson(text, targetDeckId, targetUnitId) : await importFlashcardsFromCsv(text, targetDeckId, targetUnitId);
-        setStatus(t("成功导入 {{count}} 张闪卡到目标库。", { count }));
+        await importTask.startStructured(structuredFormat === "json" ? "json" : "csv", text, targetDeckId, targetUnitId || undefined);
         setCsvPreview(null);
         setSelectedFile(null);
         await onImported();
@@ -133,86 +122,7 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
     } catch {
       setError("保存闪卡失败，请重试。");
     } finally {
-      setBusy(false);
-    }
-  }
-
-  async function lookupAndSave(word: string, language: string, deckId: string, unitId?: string, row?: WordImportRow) {
-    const entries = await searchDictionaryExact(word, language);
-    for (const entry of entries) {
-      const card = { ...createDictionaryFlashcard(entry), word, deckId, unitId,
-        userExamples: row?.example ? [{ text: row.example, translation: row.translation, kind: "sentence" as const, source: "user" as const }] : undefined,
-      };
-      if (!card.meaning.trim()) continue;
-      return (await saveFlashcardIfAbsent(card)).inserted ? "found" : "existing";
-    }
-    return "not_found";
-  }
-
-  async function runTxtImport(rows: WordImportRow[], language: string, deckId: string, unitId?: string) {
-    const existing = await getExistingWordKeys(language, deckId);
-    const candidates = rows.filter(({ word }) => !existing.has(word.normalize("NFC").toLocaleLowerCase()));
-    const progress: BatchProgress = { total: candidates.length, pending: candidates.length, querying: 0, found: 0, notFound: 0, failed: 0 };
-    let skipped = rows.length - candidates.length;
-    let cursor = 0;
-    const remaining: NotImported[] = [];
-    setBatchProgress({ ...progress });
-
-    async function worker() {
-      while (cursor < candidates.length) {
-        const index = cursor++;
-        const row = candidates[index];
-        const word = row.word;
-        progress.pending--;
-        progress.querying++;
-        setBatchProgress({ ...progress });
-        let outcome: "found" | "existing" | "not_found" | "error";
-        try {
-          outcome = await lookupAndSave(word, language, deckId, unitId, row);
-        } catch {
-          outcome = "error";
-        }
-        if (outcome === "found") progress.found++;
-        else if (outcome === "existing") skipped++;
-        else {
-          remaining.push({ ...row, id: crypto.randomUUID(), word, deckId, unitId, language, outcome });
-          if (outcome === "not_found") progress.notFound++;
-          else progress.failed++;
-        }
-        progress.querying--;
-        setBatchProgress({ ...progress });
-      }
-    }
-
-    await Promise.all(Array.from({ length: Math.min(LOOKUP_CONCURRENCY, candidates.length) }, worker));
-    setBatchProgress({ ...progress, total: progress.found + progress.notFound + progress.failed });
-    setNotImported((items) => [...items, ...remaining]);
-    setStatus(t("本次导入报告：新增 {{imported}} 张，跳过已有 {{existing}} 个；成功 {{found}}，查无释义 {{notFound}}，失败 {{failed}}，仍待查询 {{remaining}}。", {
-      imported: progress.found, existing: skipped, found: progress.found, notFound: progress.notFound, failed: progress.failed, remaining: 0,
-    }));
-    await onImported();
-  }
-
-  async function retryItem(item: NotImported) {
-    const word = item.word.trim().normalize("NFC");
-    if (!word || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      let outcome: "found" | "existing" | "not_found" | "error";
-      try {
-        outcome = await lookupAndSave(word, item.language, item.deckId, item.unitId, item);
-      } catch {
-        outcome = "error";
-      }
-      if (outcome === "found" || outcome === "existing") {
-        setNotImported((items) => items.filter(({ id }) => id !== item.id));
-        await onImported();
-      } else {
-        setNotImported((items) => items.map((row) => row.id === item.id ? { ...row, word, outcome } : row));
-      }
-    } finally {
-      setBusy(false);
+      setPreparing(false);
     }
   }
 
@@ -278,7 +188,7 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
         }} className="w-full text-sm" />
       </label>
 
-      {error && <p role="alert" className="mt-3 text-sm text-error">{t(error)}</p>}
+      {(error || task.error) && <p role="alert" className="mt-3 text-sm text-error">{t(error || task.error)}</p>}
       {status && <p role="status" className="mt-3 text-sm text-primary-text">{t(status)}</p>}
       {batchProgress && batchProgress.total > 0 && (
         <BatchProgressView progress={batchProgress} />
@@ -291,12 +201,12 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
               <li key={item.id} className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">
                   <input type="text" value={item.word} disabled={busy} aria-label={t("单词")}
-                    onChange={(event) => setNotImported((items) => items.map((row) => row.id === item.id ? { ...row, word: event.target.value } : row))}
+                    onChange={(event) => importTask.editWord(item.id, event.target.value)}
                     className="w-full rounded-lg border border-border bg-surface px-2 py-1 text-sm" />
                   <p className="text-xs text-text-muted">{t(item.outcome === "not_found" ? "查无释义" : "查询失败")}</p>
                 </div>
-                <button type="button" disabled={busy || !item.word.trim()} onClick={() => void retryItem(item)} aria-label={t("重试")} title={t("重试")} className="h-11 w-11 rounded-lg border border-border disabled:opacity-50">↻</button>
-                <button type="button" disabled={busy} onClick={() => setNotImported((items) => items.filter(({ id }) => id !== item.id))} aria-label={t("移出导入列表")} title={t("移出导入列表")} className="h-11 w-11 rounded-lg border border-border text-error disabled:opacity-50">×</button>
+                <button type="button" disabled={busy || !item.word.trim()} onClick={() => void importTask.retry(item.id)} aria-label={t("重试")} title={t("重试")} className="h-11 w-11 rounded-lg border border-border disabled:opacity-50">↻</button>
+                <button type="button" disabled={busy} onClick={() => importTask.remove(item.id)} aria-label={t("移出导入列表")} title={t("移出导入列表")} className="h-11 w-11 rounded-lg border border-border text-error disabled:opacity-50">×</button>
               </li>
             ))}
           </ul>
@@ -316,12 +226,10 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
           <button type="button" disabled={busy || unitsLoading} aria-label={t("确认导入")} title={t("确认导入")}
             className="h-11 w-11 rounded-lg bg-primary-text text-text-inverse disabled:opacity-50"
             onClick={() => {
-              setBusy(true);
               setError("");
-              void runTxtImport(txtPreview, language, targetDeckId, targetUnitId || undefined)
-                .then(() => setTxtPreview(null))
-                .catch(() => setError("保存闪卡失败，请重试。"))
-                .finally(() => setBusy(false));
+              const rows = txtPreview;
+              setTxtPreview(null);
+              void importTask.startTxt(rows, language, targetDeckId, targetUnitId || undefined);
             }}>✓</button>
         </div>
       )}
@@ -344,13 +252,13 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
 
 function BatchProgressView({ progress }: { progress: BatchProgress }) {
   const { t } = useI18n();
-  const completed = progress.found + progress.notFound + progress.failed;
+  const completed = progress.found + progress.notFound + progress.failed + progress.existing;
   const percent = Math.round((completed / progress.total) * 100);
   return (
     <div className="mt-4 rounded-xl bg-primary p-3" aria-label={t("本次导入查询进度")}>
       <div className="flex justify-between text-xs font-medium text-primary-text"><span>{t("本次导入查询")}</span><span>{percent}%</span></div>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface"><div className="h-full bg-primary-text transition-all" style={{ width: `${percent}%` }} /></div>
-      <p className="mt-2 text-xs text-primary-text">{t("总数 {{total}} · 待查询 {{pending}} · 查询中 {{querying}} · 成功 {{found}} · 查无释义 {{notFound}} · 失败 {{failed}}", { total: progress.total, pending: progress.pending, querying: progress.querying, found: progress.found, notFound: progress.notFound, failed: progress.failed })}</p>
+      <p className="mt-2 text-xs text-primary-text">{t("总数 {{total}} · 待查询 {{pending}} · 查询中 {{querying}} · 成功 {{found}} · 查无释义 {{notFound}} · 失败 {{failed}} · 跳过已有 {{existing}}", { total: progress.total, pending: progress.pending, querying: progress.querying, found: progress.found, notFound: progress.notFound, failed: progress.failed, existing: progress.existing })}</p>
     </div>
   );
 }

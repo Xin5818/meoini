@@ -1,3 +1,4 @@
+import { liveQuery } from "dexie";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   db,
@@ -14,7 +15,6 @@ import { EditModal } from "./EditModal";
 import { DeckUnits, matchesUnit } from "./DeckUnits";
 import type { Flashcard } from "../../types/word";
 import { lookupAndUpdateFlashcard } from "../import-export/txt";
-import { DictionaryLookupProgress } from "../../components/DictionaryLookupProgress";
 import { withTimeout } from "../../utils/withTimeout";
 import { useI18n } from "../../i18n/I18nProvider";
 import { useDecks } from "../decks/DeckContext";
@@ -45,8 +45,8 @@ export function LibraryPage() {
   const [deckCounts, setDeckCounts] = useState<Record<string, number>>({});
   const [showCustomForm, setShowCustomForm] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     setLoadError("");
     try {
       const [visibleCards, counts] = await withTimeout(Promise.all([
@@ -58,12 +58,24 @@ export function LibraryPage() {
     } catch (error) {
       setLoadError(error instanceof Error && error.message === "LIBRARY_LOAD_TIMEOUT" ? "读取词库超时。" : "读取词库失败。检查本地存储后重试。");
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [activeDeckId, allDecksView, decks]);
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  useEffect(() => {
+    let previousCount: number | undefined;
+    const subscription = liveQuery(() => db.flashcards.count()).subscribe({
+      next: (count) => {
+        if (previousCount !== undefined && count !== previousCount) void load(true);
+        previousCount = count;
+      },
+      error: () => setLoadError("读取词库失败。检查本地存储后重试。"),
+    });
+    return () => subscription.unsubscribe();
   }, [load]);
 
   const languages = useMemo(() => {
@@ -206,10 +218,7 @@ export function LibraryPage() {
           <span className="border-b-2 border-primary-text px-1 py-2 font-semibold">{t("闪卡")}</span>
           <button type="button" onClick={() => setShowCustomForm(true)} title={t("添加自定义闪卡")} aria-label={t("添加自定义闪卡")} className="h-11 w-11 rounded-lg bg-primary-text text-xl text-text-inverse">+</button>
         </div>
-        <details className="rounded-lg border border-border bg-surface p-3">
-          <summary className="cursor-pointer text-sm text-text-muted">{t("词典查询进度")}</summary>
-          <div className="mt-3"><DictionaryLookupProgress deckId={allDecksView ? undefined : activeDeckId} /></div>
-        </details>
+
 
       {actionError && <p role="alert" className="text-sm text-error">{t(actionError)}</p>}
 

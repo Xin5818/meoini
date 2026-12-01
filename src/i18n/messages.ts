@@ -3,6 +3,7 @@ export type InterfaceLanguage = "zh-CN" | "en";
 export const INTERFACE_LANGUAGE_KEY = "meoini.interfaceLanguage";
 
 export const englishMessages: Record<string, string> = Object.fromEntries([
+  ["总数 {{total}} · 待查询 {{pending}} · 查询中 {{querying}} · 成功 {{found}} · 查无释义 {{notFound}} · 失败 {{failed}} · 跳过已有 {{existing}}", "Total {{total}} · pending {{pending}} · querying {{querying}} · saved {{found}} · no result {{notFound}} · failed {{failed}} · already present {{existing}}"],
   ["补充缺失例句", "Fill missing examples"],
   ["仅补充缺少例句的芬兰语卡片，保存 Tatoeba 原文与直接英文翻译。", "Fill Finnish cards without examples using Tatoeba sentences and direct English translations."],
   ["停止查询", "Stop lookup"],
