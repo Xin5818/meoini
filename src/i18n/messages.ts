@@ -3,6 +3,8 @@ export type InterfaceLanguage = "zh-CN" | "en";
 export const INTERFACE_LANGUAGE_KEY = "meoini.interfaceLanguage";
 
 export const englishMessages: Record<string, string> = Object.fromEntries([
+  ["复合词拆解", "Compound breakdown"],
+  ["暂无释义", "Definition unavailable"],
   ["复习卡片导航", "Review card navigation"],
   ["此卡片的复习进度已改变，不能覆盖较新的评分。", "This card has newer review progress. Its newer rating cannot be overwritten."],
   ["总数 {{total}} · 待查询 {{pending}} · 查询中 {{querying}} · 成功 {{found}} · 查无释义 {{notFound}} · 失败 {{failed}} · 跳过已有 {{existing}}", "Total {{total}} · pending {{pending}} · querying {{querying}} · saved {{found}} · no result {{notFound}} · failed {{failed}} · already present {{existing}}"],

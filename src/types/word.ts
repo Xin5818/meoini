@@ -17,7 +17,8 @@ export interface DictionaryEntry {
       meaning: string;
       sourceUrl?: string;
     }[];
-    inferredMeaning: string;
+    inferredMeaning?: string;
+    analysisSource?: "Omorfi";
     source: "Wiktionary";
   };
   examples?: {
@@ -83,6 +84,7 @@ export interface CorpusExample {
 }
 
 export interface Flashcard {
+  compoundAnalysis?: DictionaryEntry["compoundAnalysis"];
   meaningOverride?: string;
   exampleOverride?: string;
   corpusExamples?: CorpusExample[];

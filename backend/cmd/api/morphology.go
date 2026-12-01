@@ -55,8 +55,9 @@ func finnishMorphology(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(struct {
-		Lemma string `json:"lemma,omitempty"`
-	}{Lemma: unambiguousLemma(string(output), word)})
+		Lemma      string   `json:"lemma,omitempty"`
+		Components []string `json:"components,omitempty"`
+	}{Lemma: unambiguousLemma(string(output), word), Components: unambiguousCompound(string(output), word)})
 }
 
 func unambiguousLemma(output, word string) string {
@@ -83,4 +84,43 @@ func unambiguousLemma(output, word string) string {
 		return ""
 	}
 	return lemma
+}
+
+// Only return one unambiguous decomposition. Whole-word analyses may coexist.
+func unambiguousCompound(output, word string) []string {
+	var result []string
+	key := ""
+	for _, line := range strings.Split(output, "\n") {
+		fields := strings.Split(line, "\t")
+		if len(fields) < 3 || fields[0] != word || strings.Contains(fields[2], "inf") {
+			continue
+		}
+		analysis := fields[1]
+		if !strings.Contains(analysis, "[BOUNDARY=COMPOUND]") || strings.Contains(analysis, "[BLACKLIST=") {
+			continue
+		}
+		tags := lemmaTag.FindAllStringSubmatch(analysis, -1)
+		if len(tags) < 2 || len(tags) > 4 || strings.Count(analysis, "[BOUNDARY=COMPOUND]") != len(tags)-1 {
+			continue
+		}
+		parts := make([]string, 0, len(tags))
+		valid := true
+		for _, tag := range tags {
+			if !finnishWord.MatchString(tag[1]) {
+				valid = false
+				break
+			}
+			parts = append(parts, tag[1])
+		}
+		if !valid {
+			continue
+		}
+		candidate := strings.Join(parts, "\x00")
+		if key != "" && key != candidate {
+			return nil
+		}
+		key = candidate
+		result = parts
+	}
+	return result
 }

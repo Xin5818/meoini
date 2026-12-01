@@ -1,3 +1,4 @@
+import { CompoundBreakdown } from "../../components/CompoundBreakdown";
 import type { ReviewAttempt } from "./reviewRating";
 import { liveQuery } from "dexie";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -569,6 +570,7 @@ export function ReviewPage() {
               {displayedCard.audioUrl && <audio controls preload="none" src={displayedCard.audioUrl} className="w-full">{t("浏览器不支持音频播放")}</audio>}
               {displayedCard.imageUrl && <img src={displayedCard.imageUrl} alt={t("闪卡图片")} className="max-h-72 max-w-full rounded-lg object-contain" />}
             </section> : <>
+            <CompoundBreakdown key={displayedCard.id} card={displayedCard} />
             {displayedCard.partOfSpeech && <p className="text-xs text-text-muted">{displayedCard.partOfSpeech}</p>}
             {meanings.length ? (
               <section aria-label={t("英文释义")}>
