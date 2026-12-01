@@ -3,6 +3,12 @@ export type InterfaceLanguage = "zh-CN" | "en";
 export const INTERFACE_LANGUAGE_KEY = "meoini.interfaceLanguage";
 
 export const englishMessages: Record<string, string> = Object.fromEntries([
+  ["上一张", "Previous card"],
+  ["下一张", "Next card"],
+  ["TXT：单词、例句、可选翻译用 Tab 分隔；每行一条。", "TXT: separate word, example and optional translation with Tab; one entry per line."],
+  ["重复 {{duplicates}} · 无效行 {{invalid}}", "Duplicates {{duplicates}} · Invalid lines {{invalid}}"],
+  ["确认导入", "Confirm import"],
+  ["用户提供", "User provided"],
   ["批量修改单元名称", "Rename units"],
   ["开始复习","Start review"],
   ["开始复习（{{count}}）","Start review ({{count}})"],

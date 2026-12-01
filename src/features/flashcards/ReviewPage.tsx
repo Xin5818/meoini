@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { highlightExampleWords } from "./exampleHighlight";
 import { Link } from "react-router-dom";
 import { setFlashcardArchived, deleteFlashcard, getDueFlashcards, getFlashcardsByDeck, saveFlashcard } from "../../db/database";
 import { bringTomorrowCardsForward, bringHalfDayCardsForward } from "../../db/database";
 import { DeckUnits, matchesUnit } from "./DeckUnits";
-import type { Flashcard, ReviewRating } from "../../types/word";
+import type { DictionaryEntry, Flashcard, ReviewRating } from "../../types/word";
 import { applyReview, getFlashcardBack, getFlashcardFront } from "./review";
 import { ActiveDeckSelector } from "../../components/ActiveDeckSelector";
 import { PronunciationPanel } from "../../components/PronunciationPanel";
@@ -27,6 +28,10 @@ export function ReviewPage() {
   const pronunciationRef = useRef<HTMLDivElement>(null);
   const [queue, setQueue] = useState<Flashcard[]>([]);
   const [current, setCurrent] = useState<Flashcard | null>(null);
+  const [history, setHistory] = useState<Flashcard[]>([]);
+  const [historyIndex, setHistoryIndex] = useState<number | null>(null);
+  const viewingHistory = historyIndex !== null;
+  const displayedCard = historyIndex === null ? current : history[historyIndex] ?? null;
   const [revealed, setRevealed] = useState(false);
   // This flag is only for starting a review session. Initial plan loading has
   // its own state (`planLoading`); starting it as true disabled both entry buttons.
@@ -146,6 +151,8 @@ export function ReviewPage() {
 
   function beginSession(cards: Flashcard[], mode: ReviewMode, nextSessionId: string) {
     if (mode === "early") setPausedEarly(null);
+    setHistory([]);
+    setHistoryIndex(null);
     setQueue(cards);
     setCurrent(cards[0] ?? null);
     setSessionMode(mode);
@@ -175,10 +182,22 @@ export function ReviewPage() {
     }
   }
 
+  function navigateHistory(direction: -1 | 1) {
+    if (savingReview) return;
+    const index = historyIndex ?? history.length;
+    const next = index + direction;
+    if (next < 0 || next > history.length) return;
+    setHistoryIndex(next === history.length ? null : next);
+    setRevealed(next < history.length);
+    collapseReviewContent();
+  }
+
   async function returnToPlan() {
     if (sessionMode === "early" && queue.length) {
       setPausedEarly({ deckId: activeDeckId, cardIds: queue.map((card) => card.id) });
     }
+    setHistory([]);
+    setHistoryIndex(null);
     setSessionMode(null);
     setSessionId(null);
     setQueue([]);
@@ -227,12 +246,13 @@ export function ReviewPage() {
   }
 
   async function rate(rating: ReviewRating) {
-    if (!current || savingReview) return;
+    if (!current || savingReview || viewingHistory) return;
     const updated = sessionMode === "early" ? applyEarlyPractice(current) : applyReview(current, rating);
     setSavingReview(true);
     setReviewError("");
     try {
       await withTimeout(saveFlashcard(updated), 10_000, "REVIEW_SAVE_TIMEOUT");
+      setHistory((cards) => [...cards, updated]);
       const rest = queue.filter((c) => c.id !== current.id);
       setQueue(rest);
       setCurrent(rest[0] ?? null);
@@ -248,7 +268,7 @@ export function ReviewPage() {
 
   // 桌面端键盘快捷键：Space 翻转卡片，1 / 2 / 3 评分（评分需先翻转）。
   useEffect(() => {
-    if (!sessionMode || !current) return;
+    if (!sessionMode || !displayedCard) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (
@@ -272,7 +292,7 @@ export function ReviewPage() {
         }
         return;
       }
-      if (!revealed || savingReview) return;
+      if (!revealed || savingReview || viewingHistory) return;
       if (event.key === "1") {
         event.preventDefault();
         void rate("again");
@@ -287,16 +307,16 @@ export function ReviewPage() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
     // rate 依赖 sessionMode / current / savingReview / queue，均由下列依赖触发重建。
-  }, [sessionMode, current, revealed, savingReview, queue]);
+  }, [sessionMode, current, displayedCard, revealed, savingReview, queue, viewingHistory]);
 
   if (planLoading && planStats.dueToday === 0 && planStats.notDue === 0 && planStats.newCards === 0) return <div><p role="status" className="text-text-muted">{t("加载复习计划…")}</p>{planError && <p role="alert" className="mt-2 text-sm text-error">{t(planError)} <button type="button" onClick={() => void refreshPlan()} className="underline">{t("重试")}</button></p>}</div>;
 
-  const dictionaryEntry = current?.dictionaryEntry;
+  const dictionaryEntry = displayedCard?.dictionaryEntry;
   const meanings: { text: string; grammaticalForm?: string }[] = dictionaryEntry?.meanings.length
     ? dictionaryEntry.meanings
-    : current?.meaning ? current.meaning.split("；").filter(Boolean).map((text) => ({ text })) : [];
-  const dictionarySentences = dictionaryEntry?.examples?.filter((example) => example.kind === "sentence") ?? [];
-  const sentences = dictionarySentences.length ? dictionarySentences : current?.example ? [{ text: current.example, kind: "sentence" as const }] : [];
+    : displayedCard?.meaning ? displayedCard.meaning.split("；").filter(Boolean).map((text) => ({ text })) : [];
+  const dictionarySentences: (NonNullable<DictionaryEntry["examples"]>[number] & { source?: "user" })[] = [...(displayedCard?.userExamples ?? []), ...(dictionaryEntry?.examples?.filter((example) => example.kind === "sentence") ?? [])];
+  const sentences = dictionarySentences.length ? dictionarySentences : displayedCard?.example ? [{ text: displayedCard.example, kind: "sentence" as const }] : [];
   const collocations = dictionaryEntry?.examples?.filter((example) => example.kind === "collocation") ?? [];
   const visibleMeanings = getVisibleReviewItems(meanings, 3, showAllMeanings);
   const visibleSentences = getVisibleReviewItems(sentences, 2, showAllExamples);
@@ -311,7 +331,11 @@ export function ReviewPage() {
       <header className={`flex items-center justify-between ${sessionMode ? "sticky top-0 z-20 pointer-events-none gap-3 py-2" : ""}`}>
         {/* <h1 className="text-xl font-bold">{sessionMode ? t("复习中") : t("复习计划")}</h1> */}
         {sessionMode && <button type="button" disabled={savingReview} onClick={() => void returnToPlan()} className="pointer-events-auto inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-3 text-sm font-medium text-primary-text underline shadow-sm">{t("返回计划")}</button>}
-        {sessionMode && current && <span className="pointer-events-auto inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-3 text-sm text-text-muted shadow-sm">{t("剩余 {{count}} 张", { count: queue.length })}</span>}
+        {sessionMode && history.length > 0 && <div className="pointer-events-auto flex gap-2">
+          <button type="button" aria-label={t("上一张")} title={t("上一张")} disabled={savingReview || historyIndex === 0} onClick={() => navigateHistory(-1)} className="h-11 w-11 rounded-lg border border-border bg-surface text-xl shadow-sm disabled:opacity-40">←</button>
+          {viewingHistory && <button type="button" aria-label={t("下一张")} title={t("下一张")} disabled={savingReview} onClick={() => navigateHistory(1)} className="h-11 w-11 rounded-lg border border-border bg-surface text-xl shadow-sm disabled:opacity-40">→</button>}
+        </div>}
+        {sessionMode && displayedCard && <span className="pointer-events-auto inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-3 text-sm text-text-muted shadow-sm">{t("剩余 {{count}} 张", { count: queue.length })}</span>}
       </header>
 
       {!sessionMode && <section className="rounded-2xl border border-border bg-surface p-4" aria-label={t("复习计划概览")}>
@@ -384,19 +408,19 @@ export function ReviewPage() {
         </div>
       )}
 
-      {sessionId && sessionMode && !current && (
+      {sessionId && sessionMode && !displayedCard && (
         <section key={sessionId} className="rounded-2xl border border-success/40 bg-success/10 p-5 text-center" role="status">
           <h2 className="font-semibold text-success">{sessionMode === "early" ? t("提前练习完成") : t("今日复习完成")}</h2>
           <p className="mt-1 text-sm text-success">{t("复习统计已更新。")}</p>
           <button type="button" onClick={() => void returnToPlan()} className="mt-3 rounded-lg bg-surface px-4 py-2 text-sm font-semibold text-success">{t("返回复习计划")}</button>
         </section>
       )}
-      {sessionMode && !current && sessionMessage && <p role="status" className="text-sm text-text-muted">{t(sessionMessage)}</p>}
+      {sessionMode && !displayedCard && sessionMessage && <p role="status" className="text-sm text-text-muted">{t(sessionMessage)}</p>}
 
-      {sessionMode && current && (
+      {sessionMode && displayedCard && (
         <div className="flex flex-col [overflow-anchor:none] lg:min-h-[calc(100dvh-15rem)] lg:px-16">
           <div className="relative mx-auto w-full max-w-[840px] space-y-4 lg:my-auto">
-          <div className="flex justify-end gap-2 lg:absolute lg:top-0 lg:left-full lg:ml-3 lg:flex-col lg:z-10">
+          {!viewingHistory && <div className="flex justify-end gap-2 lg:absolute lg:top-0 lg:left-full lg:ml-3 lg:flex-col lg:z-10">
           <button type="button" disabled={savingReview} onClick={() => void deleteCurrentCard()} aria-label={t("删除此卡片")} title={t("删除此卡片")} className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-error hover:bg-error/10 disabled:opacity-50">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5" />
@@ -408,7 +432,7 @@ export function ReviewPage() {
               <path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9m-9 4h4" />
             </svg>
           </button>
-          </div>
+          </div>}
 
       <div
         className="min-h-[280px] rounded-2xl border border-border bg-surface p-6 shadow-sm"
@@ -426,20 +450,20 @@ export function ReviewPage() {
         }}
       >
         <div className="mt-2">
-          <p className={`whitespace-pre-wrap break-words font-semibold leading-relaxed text-text ${current.cardType === "custom" ? "text-[22px] lg:text-2xl" : "text-3xl lg:text-4xl"}`}>{getFlashcardFront(current)}</p>
+          <p className={`whitespace-pre-wrap break-words font-semibold leading-relaxed text-text ${displayedCard.cardType === "custom" ? "text-[22px] lg:text-2xl" : "text-3xl lg:text-4xl"}`}>{getFlashcardFront(displayedCard)}</p>
         </div>
 
-        {revealed && current.language === "fi" && (
+        {revealed && displayedCard.language === "fi" && (
           <div className="mt-3" onClick={(event) => event.stopPropagation()}>
             <div className="lg:[&_span.font-mono]:text-lg [&_div.text-xs]:text-[13px]">
             <div ref={pronunciationRef}>
-            <PronunciationPanel
-              word={current.word}
-              language={current.language}
-              ipa={current.dictionaryEntry?.pronunciation}
-              ipaSource={current.dictionaryEntry?.pronunciationSource}
-              audioUrl={current.dictionaryEntry?.pronunciationAudioUrl}
-              pronunciations={current.dictionaryEntry?.pronunciations}
+            <PronunciationPanel key={displayedCard.id}
+              word={displayedCard.word}
+              language={displayedCard.language}
+              ipa={displayedCard.dictionaryEntry?.pronunciation}
+              ipaSource={displayedCard.dictionaryEntry?.pronunciationSource}
+              audioUrl={displayedCard.dictionaryEntry?.pronunciationAudioUrl}
+              pronunciations={displayedCard.dictionaryEntry?.pronunciations}
               autoPlayOnMount
             />
             </div>
@@ -449,18 +473,18 @@ export function ReviewPage() {
 
         {!revealed ? (
           <p className="mt-8 text-center text-sm text-text-muted">
-            {t(current.cardType === "custom" ? "点击显示背面" : "点击显示释义")}
+            {t(displayedCard.cardType === "custom" ? "点击显示背面" : "点击显示释义")}
           </p>
         ) : (
           <div className="mt-6 space-y-3 border-t border-border pt-4">
             
-            {current.cardType === "custom" ? <section className="space-y-3" onClick={(event) => event.stopPropagation()}>
-              <p className="whitespace-pre-wrap text-base leading-relaxed text-text"><ScriptSizedText text={getFlashcardBack(current)} /></p>
-              {current.notes && <div className="rounded-lg bg-surface-hover p-3"><h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-muted">{t("备注")}</h3><p className="whitespace-pre-wrap text-sm leading-relaxed text-text"><ScriptSizedText text={current.notes} /></p></div>}
-              {current.audioUrl && <audio controls preload="none" src={current.audioUrl} className="w-full">{t("浏览器不支持音频播放")}</audio>}
-              {current.imageUrl && <img src={current.imageUrl} alt={t("闪卡图片")} className="max-h-72 max-w-full rounded-lg object-contain" />}
+            {displayedCard.cardType === "custom" ? <section className="space-y-3" onClick={(event) => event.stopPropagation()}>
+              <p className="whitespace-pre-wrap text-base leading-relaxed text-text"><ScriptSizedText text={getFlashcardBack(displayedCard)} /></p>
+              {displayedCard.notes && <div className="rounded-lg bg-surface-hover p-3"><h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-muted">{t("备注")}</h3><p className="whitespace-pre-wrap text-sm leading-relaxed text-text"><ScriptSizedText text={displayedCard.notes} /></p></div>}
+              {displayedCard.audioUrl && <audio controls preload="none" src={displayedCard.audioUrl} className="w-full">{t("浏览器不支持音频播放")}</audio>}
+              {displayedCard.imageUrl && <img src={displayedCard.imageUrl} alt={t("闪卡图片")} className="max-h-72 max-w-full rounded-lg object-contain" />}
             </section> : <>
-            {current.partOfSpeech && <p className="text-xs text-text-muted">{current.partOfSpeech}</p>}
+            {displayedCard.partOfSpeech && <p className="text-xs text-text-muted">{displayedCard.partOfSpeech}</p>}
             {meanings.length ? (
               <section aria-label={t("英文释义")}>
                 <h3 className="text-sm font-semibold text-text">{t("英文释义")}</h3>
@@ -483,7 +507,7 @@ export function ReviewPage() {
               </section>
             ) : (
               <p className="text-sm text-text-muted">
-                {t(current.dictionaryEntry?.forms?.length ? "词形条目（见下方词形信息）" : current.lookupStatus === "not_found" ? "暂未找到释义" : current.lookupStatus === "error" ? "查询暂时失败，可稍后在词库重试" : current.lookupStatus === "querying" ? "释义查询中…" : current.lookupStatus === "pending" ? "待查询" : "待补充释义")}
+                {t(displayedCard.dictionaryEntry?.forms?.length ? "词形条目（见下方词形信息）" : displayedCard.lookupStatus === "not_found" ? "暂未找到释义" : displayedCard.lookupStatus === "error" ? "查询暂时失败，可稍后在词库重试" : displayedCard.lookupStatus === "querying" ? "释义查询中…" : displayedCard.lookupStatus === "pending" ? "待查询" : "待补充释义")}
               </p>
             )}
             {dictionaryEntry ? (
@@ -506,9 +530,10 @@ export function ReviewPage() {
                     <ul className="mt-1 space-y-2">
                       {visibleSentences.map((example, index) => (
                         <li key={`review-sentence-${index}`}>
-                          <p className="text-lg font-medium leading-normal text-text lg:text-xl">&ldquo;{example.text}&rdquo;</p>
+                          <p className="text-lg font-medium leading-normal text-text lg:text-xl">&ldquo;<HighlightedExample text={example.text} words={[displayedCard.word, example.formOf ?? ""]} />&rdquo;</p>
+                          {"source" in example && example.source === "user" && <span className="text-xs text-text-muted">{t("用户提供")}</span>}
                           {example.translation && <p className="mt-1 text-base text-text-muted"><ScriptSizedText text={example.translation} /></p>}
-                          {example.formOf && <p className="mt-1 text-xs text-text-muted">{t("词形关系：")} {example.formOf} {t("是")} {current.word} {t("的")} {t(example.grammaticalForm ?? "词形变化")}</p>}
+                          {example.formOf && <p className="mt-1 text-xs text-text-muted">{t("词形关系：")} {example.formOf} {t("是")} {displayedCard.word} {t("的")} {t(example.grammaticalForm ?? "词形变化")}</p>}
                         </li>
                       ))}
                     </ul>
@@ -523,9 +548,9 @@ export function ReviewPage() {
                     <ul className="mt-1 space-y-2">
                       {visibleCollocations.map((example, index) => (
                         <li key={`review-collocation-${index}`}>
-                          <p className="text-lg font-medium leading-normal text-text lg:text-xl">{example.text}</p>
+                          <p className="text-lg font-medium leading-normal text-text lg:text-xl"><HighlightedExample text={example.text} words={[displayedCard.word, example.formOf ?? ""]} /></p>
                           {example.translation && <p className="mt-1 text-base text-text-muted">{t("英文释义：")} <ScriptSizedText text={example.translation} /></p>}
-                          {example.formOf && <p className="mt-1 text-xs text-text-muted">{t("词形关系：")} {example.formOf} {t("是")} {current.word} {t("的")} {t(example.grammaticalForm ?? "词形变化")}</p>}
+                          {example.formOf && <p className="mt-1 text-xs text-text-muted">{t("词形关系：")} {example.formOf} {t("是")} {displayedCard.word} {t("的")} {t(example.grammaticalForm ?? "词形变化")}</p>}
                         </li>
                       ))}
                     </ul>
@@ -535,10 +560,10 @@ export function ReviewPage() {
                   </div>
                 )}
               </section>
-            ) : current.example ? (
+            ) : displayedCard.example ? (
               <div className="border-t border-border pt-3">
                 <h3 className="text-sm font-semibold text-text">{t("例句")}</h3>
-                <p className="mt-1 text-lg font-medium leading-normal text-text lg:text-xl">&ldquo;{current.example}&rdquo;</p>
+                <p className="mt-1 text-lg font-medium leading-normal text-text lg:text-xl">&ldquo;<HighlightedExample text={displayedCard.example} words={[displayedCard.word]} />&rdquo;</p>
               </div>
             ) : null}
             </>}
@@ -546,7 +571,7 @@ export function ReviewPage() {
         )}
       </div>
 
-      {revealed && (
+      {revealed && !viewingHistory && (
         <div className="lg:absolute lg:inset-y-0 lg:left-full lg:ml-3 lg:mt-0 lg:[container-type:size] lg:w-11 lg:pointer-events-none">
           <div className="grid grid-cols-3 gap-2 lg:sticky lg:pointer-events-auto lg:top-[max(0px,calc(50dvh-74px))] lg:mt-[clamp(0px,calc(50cqh-74px),calc(50dvh-74px))] lg:flex lg:flex-col">
           <RatingButton rating="again" label={savingReview ? t("保存中…") : t("不会")} disabled={savingReview} onClick={() => void rate("again")} />
@@ -560,6 +585,12 @@ export function ReviewPage() {
       )}
     </div>
   );
+}
+
+function HighlightedExample({ text, words }: { text: string; words: string[] }) {
+  return <>{highlightExampleWords(text, words).map((part, index) => part.highlighted
+    ? <span key={index} className="underline decoration-2 underline-offset-4">{part.text}</span>
+    : part.text)}</>;
 }
 
 function ScriptSizedText({ text }: { text: string }) {

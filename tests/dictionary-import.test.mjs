@@ -776,3 +776,55 @@ test("custom flashcards keep multiline front, back, notes and scheduling through
     await db.decks.delete(deck.id);
   }
 });
+
+test("TXT tab columns preserve user examples, punctuation and translations without treating them as words", () => {
+  const parsed = parseWordListDetailed("nukkua\tHaluan nukkua, mutta en voi.\t我想睡觉，但睡不着。\r\nhyvä\tTämä on hyvä; kiitos!\r\nkiitos\nhyva\u0308\tduplicate\nword\tExample\ttranslation\textra");
+  assert.deepEqual(parsed.words, ["nukkua", "hyvä", "kiitos"]);
+  assert.equal(parsed.rows[0].example, "Haluan nukkua, mutta en voi.");
+  assert.equal(parsed.rows[0].translation, "我想睡觉，但睡不着。");
+  assert.equal(parsed.rows[1].example, "Tämä on hyvä; kiitos!");
+  assert.equal(parsed.rows[1].translation, undefined);
+  assert.equal(parsed.duplicateCount, 1);
+  assert.equal(parsed.invalidLines.length, 1);
+  assert.equal(parseWordListDetailed("nukkua\t\ttranslation").rows.length, 0);
+});
+
+test("user examples survive Dexie storage, dictionary refresh and JSON roundtrip independently", async () => {
+  await import("fake-indexeddb/auto");
+  const { MeoiniDatabase } = await import("../src/db/database.ts");
+  const { parseFlashcardsFromJson } = await import("../src/features/import-export/json.ts");
+  const database = new MeoiniDatabase("user-examples-" + crypto.randomUUID());
+  try {
+    const row = parseWordListDetailed("nukkua\tHaluan nukkua.\t我想睡觉。").rows[0];
+    const card = createDictionaryFlashcard({ word: row.word, language: "fi", meanings: [{ text: "to sleep", language: "en" }] });
+    card.userExamples = [{ text: row.example, translation: row.translation, kind: "sentence", source: "user" }];
+    await database.flashcards.put(card);
+    const stored = await database.flashcards.get(card.id);
+    const refreshed = applyDictionaryEntryToFlashcard(stored, { word: "nukkua", language: "fi", meanings: [{ text: "to sleep", language: "en" }] });
+    assert.deepEqual(refreshed.userExamples, card.userExamples);
+    assert.deepEqual(parseFlashcardsFromJson(JSON.stringify([refreshed]))[0].userExamples, card.userExamples);
+    assert.equal(refreshed.meaning, "to sleep");
+    assert.equal(refreshed.dictionaryEntry.examples, undefined);
+  } finally {
+    await database.delete();
+  }
+});
+
+test("example highlighting matches complete Finnish words and preserves original text", async () => {
+  const { highlightExampleWords } = await import("../src/features/flashcards/exampleHighlight.ts");
+  const text = "Hyvä! Tämä on hyvä, mutta hyvät ovat eri muoto.";
+  const parts = highlightExampleWords(text, ["hyvä"]);
+  assert.equal(parts.map((part) => part.text).join(""), text);
+  assert.deepEqual(parts.filter((part) => part.highlighted).map((part) => part.text), ["Hyvä", "hyvä"]);
+  assert.deepEqual(highlightExampleWords("a auto A.", ["a"]).filter((part) => part.highlighted).map((part) => part.text), ["a", "A"]);
+});
+
+test("example highlighting accepts verified inflection tokens and Unicode normalization", async () => {
+  const { highlightExampleWords } = await import("../src/features/flashcards/exampleHighlight.ts");
+  assert.deepEqual(
+    highlightExampleWords("Menen nukkumaan.", ["nukkua", "nukkumaan"]).filter((part) => part.highlighted).map((part) => part.text),
+    ["nukkumaan"],
+  );
+  assert.equal(highlightExampleWords("Menen nukkumaan.", ["nukkua"]).some((part) => part.highlighted), false);
+  assert.equal(highlightExampleWords("hyva\u0308", ["hyvä"]).filter((part) => part.highlighted).length, 1);
+});

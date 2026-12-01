@@ -69,6 +69,7 @@ export interface Pronunciation {
 }
 
 export interface Flashcard {
+  userExamples?: { text: string; translation?: string; kind: "sentence"; source: "user" }[];
   unitId?: string;
   archivedAt?: number;
   id: string;

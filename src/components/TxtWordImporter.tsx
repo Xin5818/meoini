@@ -13,11 +13,15 @@ import { useDecks } from "../features/decks/DeckContext";
 import { DEFAULT_DECK_ID } from "../types/deck";
 import { DeckIcon } from "./DeckIcon";
 
+import type { WordImportRow } from "../features/import-export/wordListParser";
+
 const LOOKUP_CONCURRENCY = 2;
 
 type NotImported = {
   id: string;
   word: string;
+  example?: string;
+  translation?: string;
   deckId: string;
   unitId?: string;
   language: string;
@@ -57,6 +61,8 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [txtPreview, setTxtPreview] = useState<WordImportRow[] | null>(null);
+  const [txtWarnings, setTxtWarnings] = useState({ duplicates: 0, invalid: 0 });
   const [csvPreview, setCsvPreview] = useState<Flashcard[] | null>(null);
   const [structuredFormat, setStructuredFormat] = useState<"csv" | "json" | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -67,6 +73,7 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
   async function handleFile(file?: File) {
     setError("");
     setStatus("");
+    setTxtPreview(null);
     setCsvPreview(null);
     setStructuredFormat(null);
     setBatchProgress(null);
@@ -100,7 +107,8 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
         setError("没有找到有效单词，请检查 TXT 文件内容或编码。");
         return;
       }
-      await runTxtImport(parsed.words, language, targetDeckId, targetUnitId || undefined);
+      setTxtPreview(parsed.rows);
+      setTxtWarnings({ duplicates: parsed.duplicateCount, invalid: parsed.invalidLines.length });
     } catch {
       setError("读取 TXT 文件失败，请尝试使用 UTF-8 编码保存。");
     } finally {
@@ -129,21 +137,23 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
     }
   }
 
-  async function lookupAndSave(word: string, language: string, deckId: string, unitId?: string) {
+  async function lookupAndSave(word: string, language: string, deckId: string, unitId?: string, row?: WordImportRow) {
     const entries = await searchDictionaryExact(word, language);
     for (const entry of entries) {
-      const card = { ...createDictionaryFlashcard(entry), word, deckId, unitId };
+      const card = { ...createDictionaryFlashcard(entry), word, deckId, unitId,
+        userExamples: row?.example ? [{ text: row.example, translation: row.translation, kind: "sentence" as const, source: "user" as const }] : undefined,
+      };
       if (!card.meaning.trim()) continue;
       return (await saveFlashcardIfAbsent(card)).inserted ? "found" : "existing";
     }
     return "not_found";
   }
 
-  async function runTxtImport(words: string[], language: string, deckId: string, unitId?: string) {
+  async function runTxtImport(rows: WordImportRow[], language: string, deckId: string, unitId?: string) {
     const existing = await getExistingWordKeys(language, deckId);
-    const candidates = words.filter((word) => !existing.has(word.normalize("NFC").toLocaleLowerCase()));
+    const candidates = rows.filter(({ word }) => !existing.has(word.normalize("NFC").toLocaleLowerCase()));
     const progress: BatchProgress = { total: candidates.length, pending: candidates.length, querying: 0, found: 0, notFound: 0, failed: 0 };
-    let skipped = words.length - candidates.length;
+    let skipped = rows.length - candidates.length;
     let cursor = 0;
     const remaining: NotImported[] = [];
     setBatchProgress({ ...progress });
@@ -151,20 +161,21 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
     async function worker() {
       while (cursor < candidates.length) {
         const index = cursor++;
-        const word = candidates[index];
+        const row = candidates[index];
+        const word = row.word;
         progress.pending--;
         progress.querying++;
         setBatchProgress({ ...progress });
         let outcome: "found" | "existing" | "not_found" | "error";
         try {
-          outcome = await lookupAndSave(word, language, deckId, unitId);
+          outcome = await lookupAndSave(word, language, deckId, unitId, row);
         } catch {
           outcome = "error";
         }
         if (outcome === "found") progress.found++;
         else if (outcome === "existing") skipped++;
         else {
-          remaining.push({ id: crypto.randomUUID(), word, deckId, unitId, language, outcome });
+          remaining.push({ ...row, id: crypto.randomUUID(), word, deckId, unitId, language, outcome });
           if (outcome === "not_found") progress.notFound++;
           else progress.failed++;
         }
@@ -190,7 +201,7 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
     try {
       let outcome: "found" | "existing" | "not_found" | "error";
       try {
-        outcome = await lookupAndSave(word, item.language, item.deckId, item.unitId);
+        outcome = await lookupAndSave(word, item.language, item.deckId, item.unitId, item);
       } catch {
         outcome = "error";
       }
@@ -240,6 +251,7 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
 
   return (
     <section className="rounded-2xl border border-border bg-surface p-4">
+      <p className="text-xs text-text-muted">{t("TXT：单词、例句、可选翻译用 Tab 分隔；每行一条。")}</p>
       <label className="mt-3 block text-sm"><span className="text-text-muted">{t("导入目标闪卡库")}</span><span className="flex items-center gap-2"><DeckIcon name={decks.find((deck) => deck.id === targetDeckId)?.icon ?? "library"} /><select value={targetDeckId} disabled={busy || unitsLoading} onChange={(event) => void changeTargetDeck(event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2">{decks.map((deck) => <option key={deck.id} value={deck.id}>{deck.id === DEFAULT_DECK_ID && deck.name === "默认闪卡库" ? t("默认闪卡库") : deck.name}</option>)}</select></span></label>
       <label className="mt-3 block text-sm">
         <span className="text-text-muted">{t("导入目标单元")}</span>
@@ -289,6 +301,29 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
             ))}
           </ul>
         </details>
+      )}
+      {txtPreview && (
+        <div className="mt-4 space-y-3">
+          <p className="text-sm font-medium">{t("预览 {{count}} 张闪卡", { count: txtPreview.length })}</p>
+          <p className="text-xs text-text-muted">{t("重复 {{duplicates}} · 无效行 {{invalid}}", txtWarnings)}</p>
+          <ul className="max-h-64 space-y-3 overflow-y-auto rounded-lg bg-surface-hover p-3">
+            {txtPreview.map((row) => <li key={row.word}>
+              <p className="font-medium">{row.word}</p>
+              {row.example && <p className="whitespace-pre-wrap text-text">{row.example}</p>}
+              {row.translation && <p className="whitespace-pre-wrap text-sm text-text-muted">{row.translation}</p>}
+            </li>)}
+          </ul>
+          <button type="button" disabled={busy || unitsLoading} aria-label={t("确认导入")} title={t("确认导入")}
+            className="h-11 w-11 rounded-lg bg-primary-text text-text-inverse disabled:opacity-50"
+            onClick={() => {
+              setBusy(true);
+              setError("");
+              void runTxtImport(txtPreview, language, targetDeckId, targetUnitId || undefined)
+                .then(() => setTxtPreview(null))
+                .catch(() => setError("保存闪卡失败，请重试。"))
+                .finally(() => setBusy(false));
+            }}>✓</button>
+        </div>
       )}
       {csvPreview && csvPreview.length > 0 && (
         <div className="mt-4">

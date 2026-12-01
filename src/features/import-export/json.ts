@@ -28,6 +28,10 @@ export function parseFlashcardsFromJson(text: string): Flashcard[] {
       meaning: typeof value.meaning === "string" ? value.meaning : "",
       partOfSpeech: value.partOfSpeech,
       example: value.example,
+      userExamples: Array.isArray(value.userExamples) ? value.userExamples.flatMap((example) =>
+        example && typeof example.text === "string" && example.text.trim()
+          ? [{ text: example.text, translation: typeof example.translation === "string" ? example.translation : undefined, kind: "sentence" as const, source: "user" as const }]
+          : []) : undefined,
       dictionaryEntry: value.dictionaryEntry,
       lookupStatus: value.lookupStatus === "querying" ? "pending" : value.lookupStatus,
       lookupCompletedAt: value.lookupCompletedAt,
