@@ -1,3 +1,4 @@
+import { CardImage } from "../../components/CardImage";
 import { CompoundBreakdown } from "../../components/CompoundBreakdown";
 import type { ReviewAttempt } from "./reviewRating";
 import { liveQuery } from "dexie";
@@ -568,7 +569,6 @@ export function ReviewPage() {
               <p className="whitespace-pre-wrap text-base leading-relaxed text-text"><ScriptSizedText text={getFlashcardBack(displayedCard)} /></p>
               {displayedCard.notes && <div className="rounded-lg bg-surface-hover p-3"><h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-muted">{t("备注")}</h3><p className="whitespace-pre-wrap text-sm leading-relaxed text-text"><ScriptSizedText text={displayedCard.notes} /></p></div>}
               {displayedCard.audioUrl && <audio controls preload="none" src={displayedCard.audioUrl} className="w-full">{t("浏览器不支持音频播放")}</audio>}
-              {displayedCard.imageUrl && <img src={displayedCard.imageUrl} alt={t("闪卡图片")} className="max-h-72 max-w-full rounded-lg object-contain" />}
             </section> : <>
             <CompoundBreakdown key={displayedCard.id} card={displayedCard} />
             {displayedCard.partOfSpeech && <p className="text-xs text-text-muted">{displayedCard.partOfSpeech}</p>}
@@ -654,6 +654,7 @@ export function ReviewPage() {
               </div>
             ) : null}
             </>}
+            <CardImage key={displayedCard.id} card={displayedCard} />
           </div>
         )}
       </div>

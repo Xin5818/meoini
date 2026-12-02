@@ -1,4 +1,5 @@
-import { db, saveFlashcard } from "../../db/database.ts";
+import { saveImportedCards } from "./units.ts";
+import { db, type DeckUnit } from "../../db/database.ts";
 import type { Flashcard } from "../../types/word";
 import { DEFAULT_DECK_ID } from "../../types/deck.ts";
 
@@ -29,6 +30,9 @@ const CSV_HEADERS = [
   "notes",
   "audioUrl",
   "imageUrl",
+  "unitId",
+  "unitName",
+  "unitOrder",
 ] as const;
 
 function escapeCsvField(value: string): string {
@@ -71,6 +75,7 @@ function parseCsv(text: string): string[][] {
 
 export async function exportFlashcardsToCsv(deckId?: string): Promise<string> {
   const cards = deckId ? await db.flashcards.where("deckId").equals(deckId).toArray() : await db.flashcards.toArray();
+  const units = new Map((await db.table<DeckUnit>("units").toArray()).map((unit) => [unit.id, unit]));
   const header = CSV_HEADERS.join(",");
   const lines = cards.map((card) =>
     [
@@ -100,6 +105,9 @@ export async function exportFlashcardsToCsv(deckId?: string): Promise<string> {
       card.notes ?? "",
       card.audioUrl ?? "",
       card.imageUrl ?? "",
+      card.unitId ?? "",
+      units.get(card.unitId ?? "")?.name ?? "",
+      String(units.get(card.unitId ?? "")?.order ?? ""),
     ]
       .map(escapeCsvField)
       .join(","),
@@ -118,12 +126,16 @@ export function downloadTextFile(filename: string, content: string, mime: string
 }
 
 export async function importFlashcardsFromCsv(text: string, targetDeckId?: string, targetUnitId?: string): Promise<number> {
-  const cards = parseFlashcardsFromCsv(text).map((card) => ({ ...card, deckId: targetDeckId ?? card.deckId ?? DEFAULT_DECK_ID, unitId: targetUnitId === undefined ? undefined : targetUnitId || undefined }));
-  for (const card of cards) {
-    const existing = await db.flashcards.get(card.id);
-    await saveFlashcard(existing && existing.deckId !== card.deckId ? { ...card, id: crypto.randomUUID() } : card);
+  const cards = parseFlashcardsFromCsv(text);
+  const rows = parseCsv(text);
+  const header = rows[0] ?? [];
+  const units: DeckUnit[] = [];
+  for (const row of rows.slice(1)) {
+    const get = (name: string) => (row[header.indexOf(name)] ?? "").trim();
+    const name = get("unitName");
+    if (name) units.push({ id: get("unitId") || `name:${name}`, name, deckId: get("deckId") || DEFAULT_DECK_ID, order: Number(get("unitOrder")) || 0 });
   }
-  return cards.length;
+  return saveImportedCards(cards, units, targetDeckId, targetUnitId);
 }
 
 export function parseFlashcardsFromCsv(text: string): Flashcard[] {
@@ -197,6 +209,7 @@ function rowToFlashcard(
 
   return {
     id,
+    unitId: get("unitId", 26) || (get("unitName", 27) ? `name:${get("unitName", 27)}` : undefined),
     cardType,
     front,
     back,

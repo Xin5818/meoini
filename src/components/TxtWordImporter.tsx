@@ -168,7 +168,7 @@ export function TxtWordImporter({ onImported }: { onImported: () => Promise<void
         <select value={targetUnitId} disabled={busy || unitsLoading}
           onChange={(event) => void selectTargetUnit(event.target.value)}
           className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2">
-          <option value="">{t("未分配")}</option>
+          <option value="">{t("保留文件单元（无分类则未分配）")}</option>
           {units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
           <option value="__new_unit__">＋ {t("添加单元")}</option>
         </select>

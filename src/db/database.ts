@@ -1,5 +1,6 @@
 import { reviseReviewRating, type ReviewAttempt } from "../features/flashcards/reviewRating.ts";
-import type { ReviewRating } from "../types/word";
+import { needsCardImage } from "../features/dictionary/cardImages.ts";
+import type { CardImageInfo, ReviewRating } from "../types/word";
 import Dexie, { type Table } from "dexie";
 import { needsCorpusExamples } from "../features/dictionary/tatoebaExamples.ts";
 import type { CorpusExample, Flashcard } from "../types/word";
@@ -295,6 +296,10 @@ export async function saveFlashcardContentEdit(draft: Flashcard, original: Flash
         Object.assign(updated, { [field]: draft[field] });
       }
     }
+    if (draft.imageUrl !== original.imageUrl) {
+      updated.imageInfo = undefined;
+      updated.imageBlocked = !draft.imageUrl;
+    }
     if (draft.deckId !== original.deckId) {
       if (!(await db.decks.get(draft.deckId))) throw new Error("INVALID_DECK");
       updated.deckId = draft.deckId;
@@ -323,5 +328,28 @@ export async function saveReviewRatingChange(attempt: ReviewAttempt, rating: Rev
     const updated = reviseReviewRating(latest, attempt, rating);
     await db.flashcards.put(updated);
     return updated;
+  });
+}
+
+
+export async function saveAutomaticCardImage(id: string, word: string, image: CardImageInfo, replaceUrl?: string) {
+  return db.transaction("rw", db.flashcards, async () => {
+    const card = await db.flashcards.get(id);
+    if (!card || card.word !== word) return false;
+    if (replaceUrl !== undefined ? card.imageUrl !== replaceUrl || !card.imageInfo : !needsCardImage(card)) return false;
+    const rejectedImageFiles = replaceUrl && card.imageInfo
+      ? [...new Set([...(card.rejectedImageFiles ?? []), card.imageInfo.fileTitle])]
+      : card.rejectedImageFiles;
+    await db.flashcards.update(id, { imageUrl: image.url, imageInfo: image, imageBlocked: false, rejectedImageFiles });
+    return true;
+  });
+}
+
+export async function removeCardImage(id: string, expectedUrl: string) {
+  return db.transaction("rw", db.flashcards, async () => {
+    const card = await db.flashcards.get(id);
+    if (!card || card.imageUrl !== expectedUrl) return false;
+    await db.flashcards.update(id, { imageUrl: undefined, imageInfo: undefined, imageBlocked: true });
+    return true;
   });
 }

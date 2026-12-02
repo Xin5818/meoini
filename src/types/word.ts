@@ -83,7 +83,23 @@ export interface CorpusExample {
   translationLicense?: "CC BY 2.0 FR" | "CC0 1.0";
 }
 
+export interface CardImageInfo {
+  url: string;
+  fileTitle: string;
+  entityId: string;
+  term: string;
+  sourceUrl: string;
+  author: string;
+  license: string;
+  licenseUrl: string;
+  width?: number;
+  height?: number;
+}
+
 export interface Flashcard {
+  imageInfo?: CardImageInfo;
+  imageBlocked?: boolean;
+  rejectedImageFiles?: string[];
   compoundAnalysis?: DictionaryEntry["compoundAnalysis"];
   meaningOverride?: string;
   exampleOverride?: string;

@@ -9,6 +9,7 @@ import {
   exportFlashcardsToCsv,
 } from "../import-export/csv";
 import { exportFlashcardsToJson } from "../import-export/json";
+import { ImageBackfill } from "../../components/ImageBackfill";
 import { TxtWordImporter } from "../../components/TxtWordImporter";
 import { AuthPanel } from "../auth/AuthPanel";
 import { loadSettings, saveSettings, applyTheme, type AppSettings, type ThemeMode } from "./settingsStore";
@@ -191,6 +192,7 @@ export function SettingsPage() {
       </div>
 
       <div id="setting-data" className="scroll-mt-8 space-y-6">
+      <ImageBackfill />
       <section className="rounded-2xl border border-error/40 bg-surface p-4">
         <h2 className="text-sm font-semibold text-error">{t("数据管理")}</h2>
         <p className="mt-1 text-xs text-text-muted">{t("删除本地保存的所有闪卡，此操作无法撤销。")}</p>

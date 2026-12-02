@@ -1,6 +1,8 @@
+import { saveImportedCards } from "./units.ts";
+import type { DeckUnit } from "../../db/database.ts";
 import type { Flashcard } from "../../types/word";
 import { DEFAULT_DECK_ID } from "../../types/deck.ts";
-import { db, saveFlashcard } from "../../db/database.ts";
+import { db } from "../../db/database.ts";
 
 export function parseFlashcardsFromJson(text: string): Flashcard[] {
   const parsed: unknown = JSON.parse(text.replace(/^\uFEFF/, ""));
@@ -17,12 +19,16 @@ export function parseFlashcardsFromJson(text: string): Flashcard[] {
     return [{
       id: typeof value.id === "string" && value.id ? value.id : crypto.randomUUID(),
       deckId: typeof value.deckId === "string" ? value.deckId : DEFAULT_DECK_ID,
+      unitId: typeof value.unitId === "string" ? value.unitId : undefined,
       cardType,
       front,
       back,
       notes: typeof value.notes === "string" ? value.notes : undefined,
       audioUrl: typeof value.audioUrl === "string" ? value.audioUrl : undefined,
       imageUrl: typeof value.imageUrl === "string" ? value.imageUrl : undefined,
+      imageInfo: value.imageInfo,
+      imageBlocked: value.imageBlocked === true,
+      rejectedImageFiles: Array.isArray(value.rejectedImageFiles) ? value.rejectedImageFiles.filter((file): file is string => typeof file === "string") : undefined,
       word: typeof value.word === "string" ? value.word.trim() : "",
       language: value.language,
       meaning: typeof value.meaning === "string" ? value.meaning : "",
@@ -55,15 +61,13 @@ export function parseFlashcardsFromJson(text: string): Flashcard[] {
 
 export async function exportFlashcardsToJson(deckId?: string): Promise<string> {
   const cards = deckId ? await db.flashcards.where("deckId").equals(deckId).toArray() : await db.flashcards.toArray();
-  return JSON.stringify({ version: 1, flashcards: cards }, null, 2);
+  const units = deckId ? await db.table("units").where("deckId").equals(deckId).toArray() : await db.table("units").toArray();
+  return JSON.stringify({ version: 2, units, flashcards: cards }, null, 2);
 }
 
 export async function importFlashcardsFromJson(text: string, targetDeckId?: string, targetUnitId?: string): Promise<number> {
   const cards = parseFlashcardsFromJson(text);
-  for (const source of cards) {
-    const card = { ...source, deckId: targetDeckId ?? source.deckId ?? DEFAULT_DECK_ID, unitId: targetUnitId === undefined ? undefined : targetUnitId || undefined };
-    const existing = await db.flashcards.get(card.id);
-    await saveFlashcard(existing && existing.deckId !== card.deckId ? { ...card, id: crypto.randomUUID() } : card);
-  }
-  return cards.length;
+  const parsed = JSON.parse(text.replace(/^\uFEFF/, ""));
+  const units: DeckUnit[] = Array.isArray(parsed?.units) ? parsed.units : [];
+  return saveImportedCards(cards, units, targetDeckId, targetUnitId);
 }
